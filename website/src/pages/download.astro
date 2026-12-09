@@ -1,0 +1,123 @@
+---
+import '../styles/global.css';
+import { macDownload, iPhoneTestFlight, sourceRepository } from '../links';
+
+const title = 'Download Semperine';
+const description = 'Download Semperine for Mac, join the iPhone beta on TestFlight, or read the source.';
+
+const icon = {
+  laptop: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2.5 19.5h19"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 18.5h2"/>',
+  code: '<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>',
+  arrow: '<path d="M12 4.5v12M7 12l5 5 5-5M5 20h14"/>',
+  out: '<path d="M14 5h5v5M19 5l-8 8"/><path d="M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10"/>',
+};
+
+const svg = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+
+const rows = [
+  {
+    icon: icon.laptop,
+    title: 'Mac',
+    text: 'macOS 15.5 or later. Signed with a Developer ID and notarized by Apple.',
+    href: macDownload,
+    action: 'Download',
+    actionIcon: icon.arrow,
+  },
+  {
+    icon: icon.phone,
+    title: 'iPhone',
+    text: 'iOS 26 or later. A public beta through Apple’s TestFlight app.',
+    href: iPhoneTestFlight,
+    action: 'Join the beta',
+    actionIcon: icon.out,
+  },
+  {
+    icon: icon.code,
+    title: 'Source',
+    text: 'The full source, under GPL-3.0. Built on Nook.',
+    href: sourceRepository,
+    action: 'View',
+    actionIcon: icon.out,
+  },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#090C11" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F0F0F6" media="(prefers-color-scheme: light)" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://semperine.app/download" />
+    <link rel="canonical" href="https://semperine.app/download" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/Allo-SemiBold.otf" as="font" type="font/otf" crossorigin />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="/">
+          <img src="/orb.webp" alt="" width="30" height="30" />
+          <span>Semperine</span>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="closing wrap download-head" aria-labelledby="download-title">
+        <img class="orb" src="/orb.webp" alt="" width="72" height="72" />
+        <h1 id="download-title">Download Semperine.</h1>
+        <p>Free, with no account, no AI and no tracking.</p>
+      </section>
+
+      <section class="wrap" aria-label="Downloads">
+        <ul class="rows downloads">
+          {
+            rows.map((row) => (
+              <li>
+                <div class="icon-badge">
+                  <Fragment set:html={svg(row.icon)} />
+                </div>
+                <div class="row-text">
+                  <h2>{row.title}</h2>
+                  <p>{row.text}</p>
+                </div>
+                {row.href ? (
+                  <a class="get" href={row.href} rel="noopener">
+                    <Fragment set:html={svg(row.actionIcon)} />
+                    {row.action}
+                  </a>
+                ) : (
+                  <span class="get soon">Not yet</span>
+                )}
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>Semperine is built on Nook and licensed under GPL-3.0.</p>
+        <p>This site sets no cookies and loads nothing from anywhere else.</p>
+      </div>
+    </footer>
+  </body>
+</html>

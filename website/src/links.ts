@@ -1,0 +1,12 @@
+// The download page's links. Each stays empty until the thing it points at exists, and the
+// page shows "Not yet" for an empty one, so the live site never links to a missing file.
+
+/** The notarized Mac app: a GitHub release asset of the public source repository, for example
+ *  https://github.com/<owner>/<repo>/releases/latest/download/Semperine.zip */
+export const macDownload = '';
+
+/** The public TestFlight link from App Store Connect: https://testflight.apple.com/join/<code> */
+export const iPhoneTestFlight = '';
+
+/** The public source repository made with scripts/make-public-snapshot.sh. */
+export const sourceRepository = '';

@@ -1,0 +1,9 @@
+{
+  "id" : "bd3370ae-5b55-4efb-ab63-546709de2562",
+  "targets" : [
+    {
+      "id" : "d626e581-db6f-4af5-8651-8ba93a5a5e8d",
+      "name" : "SemperineiOS"
+    }
+  ]
+}

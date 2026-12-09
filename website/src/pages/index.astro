@@ -1,0 +1,225 @@
+---
+import '../styles/global.css';
+
+const title = 'Semperine: a private browser for Mac and iPhone';
+const description =
+  'Semperine is a web browser for Mac and iPhone with zero AI features and zero tracking. Private tabs keep nothing, and your spaces sync through your own iCloud.';
+
+// Line icons, drawn in currentColor.
+const icon = {
+  noAI: '<path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7z"/><path d="M4 4l16 16"/>',
+  eyeOff:
+    '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c5 0 8.5 4.3 9.5 7-.4 1-1.1 2.2-2.1 3.3M6.6 6.6C4.6 7.9 3.1 10 2.5 12c1 2.7 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  shield: '<path d="M12 3l7.5 3v5.2c0 4.6-3.1 8.3-7.5 9.8-4.4-1.5-7.5-5.2-7.5-9.8V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  cloud: '<path d="M7.5 19h9.5a4.5 4.5 0 0 0 .7-8.9A6 6 0 0 0 6.2 9.6 4.7 4.7 0 0 0 7.5 19z"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>',
+  handoff: '<path d="M4 8.5h14M14.5 5l3.5 3.5-3.5 3.5"/><path d="M20 15.5H6M9.5 12L6 15.5 9.5 19"/>',
+  bolt: '<path d="M13.5 2.5L5 13.5h6l-1 8 8.5-11h-6z"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  ellipsis:
+    '<circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+};
+
+const svg = (paths: string) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+
+const synced = ['Spaces', 'Favorites', 'Pinned tabs', 'Folders'];
+
+const apple = [
+  { icon: icon.compass, title: 'Built on WebKit', text: 'Apple’s own web engine, on Mac and on iPhone.' },
+  { icon: icon.handoff, title: 'Handoff', text: 'Hand the page you are reading on your iPhone to your other Apple devices.' },
+  { icon: icon.bolt, title: 'Shortcuts', text: 'On iPhone, New Tab and New Private Tab are ready for your own shortcuts.' },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#090C11" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F0F0F6" media="(prefers-color-scheme: light)" />
+    <meta property="og:title" content="Semperine" />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://semperine.app/" />
+    <link rel="canonical" href="https://semperine.app/" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/Allo-SemiBold.otf" as="font" type="font/otf" crossorigin />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap">
+        <div class="brand">
+          <img src="/orb.webp" alt="" width="30" height="30" />
+          <span>Semperine</span>
+        </div>
+        <p class="pill"><span class="dot" aria-hidden="true"></span>In private testing</p>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <img class="orb" src="/orb.webp" alt="The Semperine app icon: a blue orb." width="168" height="168" />
+        <h1 id="hero-title" class="rise d1">A private browser for Mac and iPhone.</h1>
+        <p class="lede rise d2">A web browser that keeps what you do to yourself.</p>
+        <ul class="chips rise d3" aria-label="At a glance">
+          <li><Fragment set:html={svg(icon.noAI)} />Zero AI</li>
+          <li><Fragment set:html={svg(icon.eyeOff)} />Zero tracking</li>
+          <li><Fragment set:html={svg(icon.lock)} />Fully private</li>
+        </ul>
+        <div class="bar-demo rise d4" aria-hidden="true">
+          <div class="field">
+            <Fragment set:html={svg(icon.search)} />
+            <span>Search or address</span>
+            <Fragment set:html={svg(icon.ellipsis)} />
+          </div>
+          <div class="plus"><Fragment set:html={svg(icon.plus)} /></div>
+        </div>
+      </section>
+
+      <section class="wrap" aria-label="No AI, on your device">
+        <div class="grid two">
+          <article class="card feature">
+            <div class="icon-badge"><Fragment set:html={svg(icon.noAI)} /></div>
+            <h2>Zero AI.</h2>
+            <p>No assistant, no chatbot, no summaries. Semperine has no AI features at all.</p>
+          </article>
+          <article class="card feature">
+            <div class="icon-badge"><Fragment set:html={svg(icon.mic)} /></div>
+            <h2>On your device.</h2>
+            <p>Translation and dictation run on your device only. What you read and say stays with you.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="private-title">
+        <div class="card private feature">
+          <div class="private-layout">
+            <div>
+              <div class="icon-badge"><Fragment set:html={svg(icon.eyeOff)} /></div>
+              <h2 id="private-title">Private tabs keep nothing.</h2>
+              <p>Open a private tab and browse. When you close it, it’s gone.</p>
+              <ul class="facts">
+                <li><Fragment set:html={svg(icon.check)} />No history, and nothing synced</li>
+                <li><Fragment set:html={svg(icon.lock)} />On iPhone, locks with Face ID the moment you leave</li>
+                <li><Fragment set:html={svg(icon.clock)} />On iPhone, closes on its own after a time you choose</li>
+              </ul>
+            </div>
+            <div class="private-demo" aria-hidden="true">
+              <div class="demo-head">
+                <span>Private</span>
+                <Fragment set:html={svg(icon.eyeOff)} />
+              </div>
+              <p class="empty">Nothing is saved or synced, and it locks when you leave.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap" aria-label="Blocking and sync">
+        <div class="grid two">
+          <article class="card feature">
+            <div class="icon-badge"><Fragment set:html={svg(icon.shield)} /></div>
+            <h2>Ads and trackers, blocked.</h2>
+            <p>A content blocker is built in. Pages load without the ads, trackers and cookie pop-ups that follow you around, and links you copy or share leave their tracking behind.</p>
+            <ul class="mini-list" aria-label="What the content blocker stops">
+              {
+                [
+                  ['Ads', 'Blocked'],
+                  ['Trackers', 'Blocked'],
+                  ['Cookie pop-ups', 'Hidden'],
+                  ['Tracking in shared links', 'Removed'],
+                ].map(([item, tag]) => (
+                  <li>
+                    <span>{item}</span>
+                    <span class="tag">{tag}</span>
+                  </li>
+                ))
+              }
+            </ul>
+          </article>
+          <article class="card feature">
+            <div class="icon-badge"><Fragment set:html={svg(icon.cloud)} /></div>
+            <h2>Your spaces, on every device.</h2>
+            <p>Your spaces, favorites, pinned tabs and folders sync between your Mac and iPhone through your own iCloud.</p>
+            <table class="sync-table" aria-label="What syncs">
+              <tbody>
+                <tr class="sync-row head">
+                  <td><span class="sr-only">Item</span></td>
+                  <th class="col" scope="col">Mac</th>
+                  <th class="col" scope="col">iPhone</th>
+                </tr>
+                {
+                  synced.map((item) => (
+                    <tr class="sync-row">
+                      <th scope="row">{item}</th>
+                      <td class="col">
+                        <Fragment set:html={svg(icon.check)} />
+                        <span class="sr-only">Yes</span>
+                      </td>
+                      <td class="col">
+                        <Fragment set:html={svg(icon.check)} />
+                        <span class="sr-only">Yes</span>
+                      </td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </article>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="apple-title">
+        <div class="section-head">
+          <h2 id="apple-title" class="eyebrow">Made for Apple devices</h2>
+        </div>
+        <ul class="rows">
+          {
+            apple.map((row) => (
+              <li>
+                <div class="icon-badge">
+                  <Fragment set:html={svg(row.icon)} />
+                </div>
+                <div>
+                  <h3>{row.title}</h3>
+                  <p>{row.text}</p>
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="closing wrap" aria-labelledby="closing-title">
+        <img class="orb" src="/orb.webp" alt="" width="72" height="72" />
+        <h2 id="closing-title">Coming to Mac and iPhone.</h2>
+        <p>Semperine is in private testing and isn’t available to download yet.</p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>Semperine is built on Nook and licensed under GPL-3.0.</p>
+        <p>This site sets no cookies and loads nothing from anywhere else.</p>
+        <p><a href="/fonts/Allo-OFL.txt">Allo typeface license (SIL OFL 1.1)</a></p>
+      </div>
+    </footer>
+  </body>
+</html>

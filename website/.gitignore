@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+
+# The repository root ignores these; the site needs them to build.
+!package.json
+!package-lock.json

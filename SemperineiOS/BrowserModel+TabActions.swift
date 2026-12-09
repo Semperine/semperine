@@ -1,0 +1,108 @@
+// Licensed under GPL-3.0. See LICENSE.
+//
+//  BrowserModel+TabActions.swift
+//  NookiOS
+//
+//  The app-side work the shared rows and menus trigger. Split view and extra
+//  windows do not exist on the phone, so those members are inert and
+//  `supportsMultipleWindows` hides the menu items that would reach them.
+//
+
+import SwiftUI
+import UIKit
+import NookUI
+import NookWeb
+
+extension BrowserModel: TabActions {
+    var supportsMultipleWindows: Bool { false }
+
+    func enterSplit(with itemID: UUID, placeOnRight: Bool, in window: BrowserWindowState) {
+        // No split view on iOS. The menu item that would call this is hidden.
+    }
+
+    func separateSplit(in window: BrowserWindowState) {}
+
+    func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void) {
+        present(.editPinnedURL(url: url, title: title, onSave: onSave))
+    }
+
+    func presentSpaceCreation(onCreate: @escaping (String, String) -> Void) {
+        present(.createSpace(onCreate: onCreate))
+    }
+
+    func confirmSpaceDeletion(
+        spaceName: String,
+        tabCount: Int,
+        isLastSpace: Bool,
+        onDelete: @escaping () -> Void
+    ) {
+        present(.deleteSpace(name: spaceName, tabCount: tabCount, isLast: isLastSpace, onDelete: onDelete))
+    }
+
+    /// There is no toast host on the phone, so there is nothing to hide.
+    func hideTabClosureToast() {}
+
+    var tabClosureToastCount: Int { 0 }
+
+    var accentColor: Color {
+        guard let spaceID = window.spaceID, let space = tabs.space(spaceID) else {
+            return .accentColor
+        }
+        return space.accentColor
+    }
+
+    func copyToPasteboard(_ string: String) {
+        UIPasteboard.general.setString(string, localOnly: isPrivate)
+    }
+
+    func share(_ url: URL) {
+        share([url])
+    }
+
+    /// Shares the page in front. Its web view goes in with the address: with the
+    /// com.apple.developer.web-browser entitlement that is what offers Add to Home Screen.
+    func sharePage(_ session: PageSession) {
+        var items: [Any] = [session.addressForSharing]
+        if let webView = session.webView { items.append(webView) }
+        share(items)
+    }
+
+    private func share(_ items: [Any]) {
+        guard let root = Self.presentingViewController() else { return }
+        let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        // iPad raises without a source for the popover.
+        activity.popoverPresentationController?.sourceView = root.view
+        activity.popoverPresentationController?.sourceRect = CGRect(
+            x: root.view.bounds.midX,
+            y: root.view.bounds.maxY,
+            width: 0,
+            height: 0
+        )
+        root.present(activity, animated: true)
+    }
+
+    /// The topmost presented controller, so the share sheet does not try to come
+    /// up underneath the tab sheet.
+    private static func presentingViewController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        var controller = scene?.keyWindow?.rootViewController
+        while let presented = controller?.presentedViewController {
+            controller = presented
+        }
+        return controller
+    }
+}
+
+extension UIPasteboard {
+    /// Universal Clipboard hands what is copied to the person's other devices. What a private
+    /// tab copies stays on this one.
+    func setURL(_ url: URL, localOnly: Bool) {
+        setItems([["public.url": url]], options: localOnly ? [.localOnly: true] : [:])
+    }
+
+    func setString(_ string: String, localOnly: Bool) {
+        setItems([["public.utf8-plain-text": string]], options: localOnly ? [.localOnly: true] : [:])
+    }
+}
