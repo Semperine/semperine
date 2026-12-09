@@ -111,6 +111,13 @@ public final class NookSettingsService {
         sitePermissions.update(host) { $0.autoPictureInPicture = on == autoPictureInPicture ? nil : on }
     }
 
+    /// Whether `host` opens under Lockdown (`SitePermissionRecord.lockdown`).
+    public func lockdown(for host: String?) -> Bool { sitePermissions.lockdown(for: host) }
+
+    public func setLockdown(_ on: Bool, for host: String) {
+        sitePermissions.update(host) { $0.lockdown = on ? true : nil }
+    }
+
     public var externalLinksInMiniWindow: Bool {
         didSet {
             userDefaults.set(externalLinksInMiniWindow, forKey: externalLinksInMiniWindowKey)

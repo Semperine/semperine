@@ -5,8 +5,6 @@
 // xdt_injected_story_units.ad_media_items.
 (function () {
   'use strict';
-  if (window.__nookIGPrune) return;
-  window.__nookIGPrune = true;
 
   var FEED = 'xdt_api__v1__feed__timeline__connection';
   var STORY_ADS = 'xdt_injected_story_units';

@@ -6,8 +6,6 @@
 // its t.co, since entity indices point into it, and links into X itself stay as they are.
 (function () {
   'use strict';
-  if (window.__nookXDirectLinks) return;
-  window.__nookXDirectLinks = true;
 
   var TCO = 'https://t.co/';
   var INTERNAL = /^https?:\/\/([^\/]*\.)?(x|twitter)\.com(\/|$)/i;

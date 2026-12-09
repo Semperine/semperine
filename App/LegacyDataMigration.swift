@@ -4,9 +4,16 @@
 //  Nook
 //
 //  Nook shipped as io.browsewithnook.nook (1.0.x) and com.baingurley.nook (1.1 to 1.2.1) before
-//  com.gstudios.nook. Application Support, WebKit's per-space data stores and UserDefaults are all
-//  keyed by bundle id, so the first launch under the new id copies them across. Runs before
+//  com.gstudios.nook, and Semperine shipped as com.aaronrolston.semperine until it became
+//  app.semperine.browser. Application Support, WebKit's per-space data stores and UserDefaults are
+//  all keyed by bundle id, so the first launch under the new id copies them across. Runs before
 //  SwiftUI constructs anything, from Main.swift.
+//
+//  Semperine's earlier id was sandboxed, so its data is in that id's own container, which this
+//  app reads (never writes) through a read-only sandbox exception in Semperine.entitlements. The
+//  sync state is left behind on purpose: the new iCloud container starts empty, and with no record
+//  of earlier uploads the sync engine sends every space, favorite and pinned tab up again, which is
+//  how the iPhone, which cannot read another app's data, gets them back.
 //
 
 import Foundation
@@ -27,14 +34,19 @@ enum LegacyDataMigration {
     /// Newest first: anyone with both ran the fork after the original.
     /// Semperine is built on Nook, so a first launch picks up tabs and logins from a Nook install.
     static let previousBundleIDs = ["com.gstudios.nook", "com.baingurley.nook", "io.browsewithnook.nook"]
-    static let shippingBundleID = "com.aaronrolston.semperine"
+    static let shippingBundleID = "app.semperine.browser"
+
+    /// Semperine's id until 2026-12. Its data is in its own sandbox container, not this one's.
+    /// Remove this, and the entitlement exception, once no installed copy is that old.
+    static let previousSandboxedID = "com.aaronrolston.semperine"
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Nook", category: "Migration")
 
     static func migrateIfNeeded(
         currentBundleID: String = Bundle.main.bundleIdentifier ?? "Nook",
         library: URL = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0],
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        home: URL = LegacyDataMigration.realHome
     ) {
         // A copy built under another bundle id (a perf or test build) starts empty. Migrated, it
         // held the person's cookies and extension rows that point at the installed app's packages.
@@ -48,24 +60,50 @@ enum LegacyDataMigration {
         guard !fm.fileExists(atPath: target.appendingPathComponent("default.store").path),
               !fm.fileExists(atPath: target.appendingPathComponent("Tabs").path)
         else { return }
-        guard let old = previousBundleIDs.first(where: {
-            fm.fileExists(atPath: appSupport.appendingPathComponent($0).appendingPathComponent("default.store").path)
+        // Where each earlier id kept its Library: Semperine's own earlier container first, then
+        // Nook's ids, which shared this app's Library.
+        let sources = [(previousSandboxedID, home.appendingPathComponent("Library/Containers/\(previousSandboxedID)/Data/Library", isDirectory: true))]
+            + previousBundleIDs.map { ($0, library) }
+        guard let found = sources.first(where: { source in
+            fm.fileExists(atPath: source.1.appendingPathComponent("Application Support")
+                .appendingPathComponent(source.0).appendingPathComponent("default.store").path)
         }) else { return }
+        let (old, oldLibrary) = found
 
         log.notice("Migrating data from \(old, privacy: .public) to \(currentBundleID, privacy: .public)")
-        let source = appSupport.appendingPathComponent(old, isDirectory: true)
+        let oldSupport = oldLibrary.appendingPathComponent("Application Support", isDirectory: true)
+        let source = oldSupport.appendingPathComponent(old, isDirectory: true)
         for name in ["default.store", "default.store-shm", "default.store-wal", "Tabs"] {
             copy(source.appendingPathComponent(name), to: target.appendingPathComponent(name))
         }
-        copyDataStores(from: webKit.appendingPathComponent(old).appendingPathComponent("WebsiteDataStore"),
-                       to: webKit.appendingPathComponent(currentBundleID).appendingPathComponent("WebsiteDataStore"))
+        copyDataStores(
+            from: oldLibrary.appendingPathComponent("WebKit").appendingPathComponent(old).appendingPathComponent("WebsiteDataStore"),
+            to: webKit.appendingPathComponent(currentBundleID).appendingPathComponent("WebsiteDataStore"))
 
-        if let domain = defaults.persistentDomain(forName: old) {
+        if oldLibrary != library {
+            // Extension packages, kept by name rather than by id, also live in the old container.
+            copy(oldSupport.appendingPathComponent("Semperine"), to: appSupport.appendingPathComponent("Semperine"))
+        }
+
+        // In the sandbox `persistentDomain(forName:)` reads only this container's preferences, so
+        // the earlier container's settings are read from its file.
+        let domain = oldLibrary == library
+            ? defaults.persistentDomain(forName: old)
+            : NSDictionary(contentsOf: oldLibrary.appendingPathComponent("Preferences")
+                .appendingPathComponent("\(old).plist")) as? [String: Any]
+        if let domain {
             for (key, value) in domain where defaults.object(forKey: key) == nil {
                 defaults.set(value, forKey: key)
             }
             log.notice("Copied \(domain.count) defaults from \(old, privacy: .public)")
         }
+    }
+
+    /// The person's real home folder. In the sandbox `NSHomeDirectory()` is this app's container,
+    /// so it comes from the password database.
+    static var realHome: URL {
+        let path = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory()
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     /// Caches WebKit refills on demand. Copying them doubles disk use and makes the first launch

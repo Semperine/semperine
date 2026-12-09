@@ -1,5 +1,5 @@
 ---
-import '../styles/global.css';
+import Base from '../layouts/Base.astro';
 import { macDownload, iPhoneTestFlight, sourceRepository } from '../links';
 
 const title = 'Download Semperine';
@@ -44,42 +44,7 @@ const rows = [
 ];
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="referrer" content="no-referrer" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
-    />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <meta name="theme-color" content="#090C11" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#F0F0F6" media="(prefers-color-scheme: light)" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://semperine.app/download" />
-    <link rel="canonical" href="https://semperine.app/download" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/fonts/Allo-SemiBold.otf" as="font" type="font/otf" crossorigin />
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-
-    <header class="site-header">
-      <div class="wrap">
-        <a class="brand" href="/">
-          <img src="/orb.webp" alt="" width="30" height="30" />
-          <span>Semperine</span>
-        </a>
-      </div>
-    </header>
-
-    <main id="main">
+<Base title={title} description={description} path="/download">
       <section class="closing wrap download-head" aria-labelledby="download-title">
         <img class="orb" src="/orb.webp" alt="" width="72" height="72" />
         <h1 id="download-title">Download Semperine.</h1>
@@ -111,13 +76,4 @@ const rows = [
           }
         </ul>
       </section>
-    </main>
-
-    <footer class="site-footer">
-      <div class="wrap">
-        <p>Semperine is built on Nook and licensed under GPL-3.0.</p>
-        <p>This site sets no cookies and loads nothing from anywhere else.</p>
-      </div>
-    </footer>
-  </body>
-</html>
+</Base>

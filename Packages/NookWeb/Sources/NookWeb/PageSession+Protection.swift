@@ -62,6 +62,17 @@ extension PageSession {
         // legal "do not sell or share" signal. Always on, private or not, with no setting: it
         // asks sites for nothing but restraint and breaks nothing. Public in WebKit since 27.
         if #available(iOS 27.0, macOS 27.0, *) { preferences.globalPrivacyControlEnabled = true }
+        // Lockdown Here: WebKit's Lockdown restrictions for this site's pages only, the rest of the
+        // web unchanged. Set per main-frame navigation; subframes and windows it opens inherit
+        // it. Set both ways, or a reload after turning it off keeps the locked-down process.
+        // `.none` cannot loosen the system's own Lockdown Mode (WebKit ignores it then); the
+        // older switch is never set to false, which would.
+        let lockedDown = settings.lockdown(for: url.host)
+        if #available(iOS 26.4, macOS 26.4, *) {
+            preferences.securityRestrictionMode = lockedDown ? .lockdown : .none
+        } else if lockedDown {
+            preferences.isLockdownModeEnabled = true
+        }
         // A site with no Auto-Play choice keeps the configuration's rule, which limits nothing.
         if let policy = settings.autoplay(for: url.host).webKitPolicy { preferences.setAutoplayPolicy(policy) }
         // Windows nobody clicked for stay blocked (the configuration's rule) unless the person

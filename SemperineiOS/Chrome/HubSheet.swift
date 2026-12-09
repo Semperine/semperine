@@ -515,6 +515,7 @@ private struct PageTools: View {
 
     @State private var zoom: Double = 1
     @State private var blocksHere = true
+    @State private var lockedDown = false
     @State private var forgetting = false
 
     private var host: String? { session.url.host() }
@@ -538,6 +539,20 @@ private struct PageTools: View {
                     model.blocker.allowDomain(host, allowed: !blocks)
                 }
                 SheetRule()
+                // Apple's Lockdown rules for this site only (`PageSession.applyProtection`): for
+                // a site worth hardening, such as a bank or webmail, at some cost to how it looks.
+                SheetRow(symbol: "lock.fill", title: "Lockdown Here") {
+                    Toggle("Lockdown Here", isOn: $lockedDown)
+                        .labelsHidden()
+                        .toggleStyle(SwitchToggleStyle(tint: NookDesign.Surface.accent))
+                }
+                .onChange(of: lockedDown) { _, on in
+                    guard on != model.settings.lockdown(for: host) else { return }
+                    model.settings.setLockdown(on, for: host)
+                    // The mode is chosen per navigation, so it takes hold on the next load.
+                    session.refresh()
+                }
+                SheetRule()
                 row("flame", "Forget This Site") { forgetting = true }
                     .confirmationDialog(
                         "Forget \(Self.siteName(host))?", isPresented: $forgetting, titleVisibility: .visible
@@ -551,6 +566,7 @@ private struct PageTools: View {
         .onAppear {
             zoom = PageZoom.level(for: host)
             blocksHere = !model.blocker.isDomainAllowed(host)
+            lockedDown = model.settings.lockdown(for: host)
         }
     }
 

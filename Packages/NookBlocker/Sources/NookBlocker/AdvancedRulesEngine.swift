@@ -200,31 +200,30 @@ public final class AdvancedRulesEngine {
         } else {
             log.error("nook-cosmetic.js missing from bundle; cosmetic filtering disabled")
         }
-        let siteScripts: [(resource: String, hostPattern: String, setup: String)] = [
-            // The feed pruners patch JSON.parse, so they must run before the page's own scripts.
-            // facebook-feed-prune is shared with FacebookTweaks; this copy turns on its ad flag.
-            ("facebook-feed-prune", #"(^|\.)facebook\.com$"#,
-             "(window.__nookFBFilter = window.__nookFBFilter || {}).ads = true;"),
-            ("facebook-sponsored-blocker", #"(^|\.)facebook\.com$"#, ""),
-            ("instagram-feed-prune", #"(^|\.)instagram\.com$"#, ""),
-            ("instagram-sponsored-blocker", #"(^|\.)instagram\.com$"#, ""),
-            // Patches JSON.parse like the pruners, pointing t.co links at their destination.
-            ("x-direct-links", #"(^|\.)(twitter\.com|x\.com)$"#, ""),
-            ("twitter-ad-blocker", #"(^|\.)(twitter\.com|x\.com)$"#, ""),
+        // The feed pruners and x-direct-links patch JSON.parse, so they run in the page's world,
+        // before the page's own scripts, and set nothing on window. The sponsored blockers only
+        // read and hide DOM nodes, so they run in the blocker's world, out of the page's sight.
+        let siteScripts: [(resource: String, hostPattern: String, world: WKContentWorld)] = [
+            ("facebook-feed-prune", #"(^|\.)facebook\.com$"#, .page),
+            ("facebook-sponsored-blocker", #"(^|\.)facebook\.com$"#, world),
+            ("instagram-feed-prune", #"(^|\.)instagram\.com$"#, .page),
+            ("instagram-sponsored-blocker", #"(^|\.)instagram\.com$"#, world),
+            // Points t.co links at their destination.
+            ("x-direct-links", #"(^|\.)(twitter\.com|x\.com)$"#, .page),
+            ("twitter-ad-blocker", #"(^|\.)(twitter\.com|x\.com)$"#, world),
         ]
         for entry in siteScripts {
             guard let source = bundledSource(entry.resource) else {
                 log.warning("Site script missing from bundle: \(entry.resource, privacy: .public)")
                 continue
             }
-            let guarded = "\(scriptMarker)(function(){ if (!/\(entry.hostPattern)/.test(location.hostname)) return;\n\(entry.setup)\n\(source)\n})();"
-            scripts.append(WKUserScript(source: guarded, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            let guarded = "\(scriptMarker)(function(){ if (!/\(entry.hostPattern)/.test(location.hostname)) return;\n\(source)\n})();"
+            scripts.append(WKUserScript(source: guarded, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: entry.world))
         }
         return scripts
     }()
 
     /// Source of a script shipped inside NookBlocker's resource bundle.
-    /// Public because FacebookTweaks shares facebook-feed-prune.js with the blocker.
     public nonisolated static func bundledSource(_ name: String) -> String? {
         guard let url = Bundle.module.url(forResource: name, withExtension: "js", subdirectory: "Bundled") else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)

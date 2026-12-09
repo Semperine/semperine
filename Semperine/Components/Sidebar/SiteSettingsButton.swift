@@ -78,6 +78,7 @@ private struct SiteSettingsPopover: View {
     @State private var allowsPopups = false
     @State private var autoplay = SiteAutoplay.allowAll
     @State private var keepsVideo = false
+    @State private var lockedDown = false
 
     private let width: CGFloat = 280
 
@@ -111,6 +112,18 @@ private struct SiteSettingsPopover: View {
                     Text("Allowed by a rule for \(rule) in Settings > Ad Blocker.")
                         .font(NookDesign.Font.micro).foregroundStyle(.secondary)
                 }
+            }
+
+            // Apple's Lockdown rules for this site only, as on the phone's This Page. The mode is
+            // chosen per navigation, so the page reloads to take it.
+            VStack(alignment: .leading, spacing: NookDesign.Spacing.xs) {
+                Toggle("Lockdown", isOn: Binding(get: { lockedDown }, set: {
+                    lockedDown = $0
+                    nookSettings.setLockdown($0, for: host)
+                    session.refresh()
+                }))
+                Text("Fewer web features, for a site worth hardening.")
+                    .font(NookDesign.Font.micro).foregroundStyle(.secondary)
             }
 
             policyPicker("Camera", .camera, $camera)
@@ -157,6 +170,7 @@ private struct SiteSettingsPopover: View {
             allowsPopups = nookSettings.permission(.popups, for: host) == .allow
             autoplay = nookSettings.autoplay(for: host)
             keepsVideo = nookSettings.autoPictureInPicture(for: host)
+            lockedDown = nookSettings.lockdown(for: host)
         }
     }
 

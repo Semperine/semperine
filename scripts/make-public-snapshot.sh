@@ -26,7 +26,9 @@ repo=$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)
 excluded=(
   CLAUDE.md
   docs/default-browser-request.md
+  docs/app-store-connect.md
   docs/apple-browser-list-pr.md
+  docs/bundle-id-move.md
   Semperine/Utils/Debug/NavigationRootCauseAnalysis.md
   .github/workflows/publish-public.yml
   .github/workflows/macos-notarize.yml
@@ -42,8 +44,9 @@ sha=$(git -C "$repo" rev-parse --short "$rev")
 git -C "$repo" archive --format=tar "$rev" | tar -x -C "$dest"
 for file in $excluded; do rm -f "$dest/$file"; done
 
-# Anything that would link the snapshot to the owner, beyond the bundle and iCloud identifiers
-# the apps need (com.aaronrolston.semperine: changing them is the owner's call, see below).
+# Anything that would link the snapshot to the owner. The apps' id is app.semperine.browser; the
+# earlier id stays only where the Mac reads its old container once (LegacyDataMigration and the
+# Mac's entitlements), until no installed copy is that old.
 # The owner's email, git name and home folder are read from this Mac, never written here. In
 # GitHub Actions they come from the SNAPSHOT_FORBIDDEN secret, one value to a line.
 patterns=(
@@ -79,7 +82,7 @@ for value in $literals; do
 done
 (( found )) && { echo "Nothing committed. Remove those lines, commit here, and run again." >&2; exit 1; }
 
-echo "Kept, because the apps need them (they carry the owner's name):"
+echo "Kept for the one-time move from the earlier id:"
 grep -rIl 'aaronrolston' "$dest" --exclude-dir=.git | sed "s|^$dest/|  |" || true
 
 [[ -d "$dest/.git" ]] || git -C "$dest" init -q -b main

@@ -890,6 +890,17 @@ extension ExtensionManager {
             return
         }
 
+        // A row copied from Semperine's earlier id points into that id's container; its package
+        // was copied into this one (`LegacyDataMigration`), so point the row there.
+        let oldContainer = "/Containers/\(LegacyDataMigration.previousSandboxedID)/Data/"
+        let thisContainer = "/Containers/\(Bundle.main.bundleIdentifier ?? LegacyDataMigration.shippingBundleID)/Data/"
+        var movedRows = 0
+        for entity in entities where entity.packagePath.contains(oldContainer) {
+            entity.packagePath = entity.packagePath.replacingOccurrences(of: oldContainer, with: thisContainer)
+            movedRows += 1
+        }
+        if movedRows > 0 { try? self.context.save() }
+
         var loadedExtensions: [InstalledExtension] = []
         var enabledEntities: [(ExtensionEntity, [String: Any])] = []
 

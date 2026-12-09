@@ -1,0 +1,18 @@
+---
+// A plain page of text (Privacy, Support, the 404) in the site's frame.
+import Base from './Base.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  path: string;
+  noindex?: boolean;
+}
+const props = Astro.props;
+---
+
+<Base {...props}>
+  <article class="wrap prose">
+    <slot />
+  </article>
+</Base>

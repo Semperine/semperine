@@ -72,13 +72,16 @@ public struct SitePermissionRecord: Codable, Equatable, Sendable {
     public var autoplay: SiteAutoplay?
     /// Whether leaving a tab moves its playing video to the sidebar. Nil follows Settings.
     public var autoPictureInPicture: Bool?
+    /// Lockdown for this site: Apple's strictest web content rules (no JIT, no web fonts, fewer
+    /// web APIs) on every page of it, in a WebContent process of its own. Nil is off.
+    public var lockdown: Bool?
 
     public init(host: String, policies: [SitePermission: SitePermissionPolicy] = [:]) {
         self.host = host
         self.policies = policies
     }
 
-    public var isEmpty: Bool { policies.isEmpty && autoplay == nil && autoPictureInPicture == nil }
+    public var isEmpty: Bool { policies.isEmpty && autoplay == nil && autoPictureInPicture == nil && lockdown == nil }
 
     /// The canonical key for a host, so one site has one record.
     public static func key(for host: String) -> String {
@@ -90,6 +93,10 @@ public struct SitePermissionRecord: Codable, Equatable, Sendable {
 extension Dictionary where Key == String, Value == SitePermissionRecord {
     public func autoplay(for host: String?) -> SiteAutoplay {
         host.flatMap { self[SitePermissionRecord.key(for: $0)]?.autoplay } ?? .allowAll
+    }
+
+    public func lockdown(for host: String?) -> Bool {
+        host.flatMap { self[SitePermissionRecord.key(for: $0)]?.lockdown } ?? false
     }
 
     /// The site's own choice, else `fallback`, the switch in Settings.

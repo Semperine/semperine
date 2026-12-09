@@ -1,5 +1,5 @@
 ---
-import '../styles/global.css';
+import Base from '../layouts/Base.astro';
 
 const title = 'Semperine: a private browser for Mac and iPhone';
 const description =
@@ -37,43 +37,9 @@ const apple = [
 ];
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="referrer" content="no-referrer" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
-    />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <meta name="theme-color" content="#090C11" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#F0F0F6" media="(prefers-color-scheme: light)" />
-    <meta property="og:title" content="Semperine" />
-    <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://semperine.app/" />
-    <link rel="canonical" href="https://semperine.app/" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/fonts/Allo-SemiBold.otf" as="font" type="font/otf" crossorigin />
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
+<Base title={title} description={description} path="/" shareTitle="Semperine">
+  <p slot="header" class="pill"><span class="dot" aria-hidden="true"></span>In private testing</p>
 
-    <header class="site-header">
-      <div class="wrap">
-        <div class="brand">
-          <img src="/orb.webp" alt="" width="30" height="30" />
-          <span>Semperine</span>
-        </div>
-        <p class="pill"><span class="dot" aria-hidden="true"></span>In private testing</p>
-      </div>
-    </header>
-
-    <main id="main">
       <section class="hero wrap" aria-labelledby="hero-title">
         <img class="orb" src="/orb.webp" alt="The Semperine app icon: a blue orb." width="168" height="168" />
         <h1 id="hero-title" class="rise d1">A private browser for Mac and iPhone.</h1>
@@ -144,7 +110,7 @@ const apple = [
                   ['Ads', 'Blocked'],
                   ['Trackers', 'Blocked'],
                   ['Cookie pop-ups', 'Hidden'],
-                  ['Tracking in shared links', 'Removed'],
+                  ['Link tracking', 'Removed'],
                 ].map(([item, tag]) => (
                   <li>
                     <span>{item}</span>
@@ -210,16 +176,7 @@ const apple = [
       <section class="closing wrap" aria-labelledby="closing-title">
         <img class="orb" src="/orb.webp" alt="" width="72" height="72" />
         <h2 id="closing-title">Coming to Mac and iPhone.</h2>
-        <p>Semperine is in private testing and isn’t available to download yet.</p>
+        <p>Semperine is in private testing. The source is public now, and the apps follow soon.</p>
+        <a class="get" href="/download">See downloads</a>
       </section>
-    </main>
-
-    <footer class="site-footer">
-      <div class="wrap">
-        <p>Semperine is built on Nook and licensed under GPL-3.0.</p>
-        <p>This site sets no cookies and loads nothing from anywhere else.</p>
-        <p><a href="/fonts/Allo-OFL.txt">Allo typeface license (SIL OFL 1.1)</a></p>
-      </div>
-    </footer>
-  </body>
-</html>
+</Base>

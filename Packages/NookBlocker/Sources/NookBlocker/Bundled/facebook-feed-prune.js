@@ -1,7 +1,6 @@
-// Removes items from Facebook's news feed and Marketplace feed before Relay stores them. Which
-// items is set by window.__nookFBFilter, read on every parse so the scripts that set it can run
-// in any order: ads (the content blocker), reels and suggested (Social Media tweaks). Both inject
-// this file; the first copy installs the hook and later copies only add their flags.
+// Removes items from Facebook's news feed and Marketplace feed before Relay stores them: the
+// content blocker's ads. The reels and suggested filters belonged to Social Media tweaks, which
+// are gone; their flags stay off. Nothing is left on window: the page sees only JSON.parse.
 // Facebook reads XHR bodies through clean iframe built-ins, but every feed payload (first-load
 // ServerJS blocks and each streamed pagination line) still goes through this realm's JSON.parse.
 // A feed ad is a Story node with a child object of __typename "SponsoredData" (the key name
@@ -15,9 +14,7 @@
 // point at an index that never arrives, so Relay keeps them pending and never applies them.
 (function () {
   'use strict';
-  var flags = window.__nookFBFilter || {};
-  if (window.__nookFBPrune) return;
-  window.__nookFBPrune = true;
+  var flags = { ads: true, reels: false, suggested: false };
 
   var ORPHAN_BASE = 1000000;
 
@@ -179,7 +176,6 @@
   // none carried both. Pruning one of these removes nothing and tells Facebook it
   // is being pruned. A real ad arrives under a connection this list names.
   var WANT = /"(news_feed|marketplace_home_feed|AdsSideFeedUnit)"/;
-  window.__nookFBFilter = flags;
   var origParse = JSON.parse;
   JSON.parse = function (text) {
     var out = origParse.apply(this, arguments);

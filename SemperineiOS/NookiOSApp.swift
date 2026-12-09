@@ -21,6 +21,7 @@ struct NookiOSApp: App {
         // pending sync changes are sent on the way out.
         .onChange(of: scenePhase) { _, phase in
             model.sceneChanged(to: phase)
+            model.autoClearSceneChanged(to: phase)
             guard phase == .background else { return }
             model.tabs.save()
             model.tabs.syncEngine?.flushForTermination()

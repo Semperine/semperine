@@ -788,3 +788,90 @@ a.brand {
     font-size: 16px;
   }
 }
+
+/* Text pages: Privacy, Support */
+.prose {
+  max-width: 760px;
+  padding-block: 32px 64px;
+}
+.prose h1 {
+  font-size: clamp(36px, 6vw, 56px);
+}
+.prose .updated {
+  margin-top: 10px;
+  color: var(--text-2);
+  font-size: 15px;
+}
+.prose .lede {
+  margin-top: 24px;
+  font-size: 21px;
+  line-height: 1.45;
+}
+.prose h2 {
+  margin-top: 44px;
+  font-size: 24px;
+  letter-spacing: -0.015em;
+}
+.prose h3 {
+  margin-top: 28px;
+  font-size: 19px;
+}
+.prose p,
+.prose li {
+  margin-top: 12px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.prose .lede,
+.prose strong {
+  color: var(--text);
+}
+.prose ul {
+  padding-left: 1.2em;
+}
+.prose a:not(.get) {
+  color: var(--accent-text);
+}
+.prose .get {
+  margin-top: 20px;
+}
+
+/* Footer links: each a 44 pt target, as Apple asks for anything tapped. */
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+}
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.site-footer p a {
+  display: inline-block;
+  padding-block: 12px;
+}
+.closing .get {
+  margin-top: 28px;
+}
+
+/* On a phone the download button goes under its text, in line with it, so the text keeps the
+   row's width instead of a column a word wide. */
+@media (max-width: 600px) {
+  .downloads li {
+    flex-wrap: wrap;
+    row-gap: 14px;
+  }
+  .downloads .row-text {
+    flex: 1 1 calc(100% - 70px);
+  }
+  .downloads .get {
+    margin-left: 70px;
+  }
+}

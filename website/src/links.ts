@@ -9,4 +9,7 @@ export const macDownload = '';
 export const iPhoneTestFlight = '';
 
 /** The public source repository made with scripts/make-public-snapshot.sh. */
-export const sourceRepository = '';
+export const sourceRepository = 'https://github.com/Semperine/semperine';
+
+/** Where questions and problems go: the public repository's issues. */
+export const supportIssues = 'https://github.com/Semperine/semperine/issues';

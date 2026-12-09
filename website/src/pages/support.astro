@@ -1,0 +1,45 @@
+---
+import Text from '../layouts/Text.astro';
+import { supportIssues, sourceRepository } from '../links';
+---
+
+<Text title="Support · Semperine" description="Help with Semperine for iPhone and Mac." path="/support">
+  <h1>Support</h1>
+  <p class="lede">
+    Semperine is a free, open-source browser for iPhone and Mac. Report a problem or ask a
+    question on the project’s issue tracker; please never include passwords or personal details.
+  </p>
+  {supportIssues && (
+    <p><a class="get" href={supportIssues} rel="noopener">Open an issue</a></p>
+  )}
+
+  <h2>Common questions</h2>
+  <h3>A site does not work properly</h3>
+  <p>
+    On iPhone, open the page menu (the dots in the address bar) and turn off Protections Here. That site then
+    loads without the ad blocker, fingerprinting protection and link filtering. If it was Lockdown
+    Here that broke it, turn that off instead.
+  </p>
+  <h3>Where are my private tabs?</h3>
+  <p>
+    On iPhone, swipe up on the address bar for your tabs, then tap the ghost. Private tabs lock when you leave
+    them; unlock them with Face ID. They close on their own after the time set in Settings.
+  </p>
+  <h3>How do I make Semperine my default browser?</h3>
+  <p>
+    On iPhone this needs a permission from Apple that Semperine has requested; this page will say
+    when it is available. On the Mac, choose Semperine in System Settings, Desktop &amp; Dock,
+    Default web browser.
+  </p>
+  <h3>My tabs are not on my other device</h3>
+  <p>
+    Spaces, favorites, pinned tabs and folders sync through your iCloud. Check that iCloud is on
+    for both devices. Open tabs do not sync.
+  </p>
+  {sourceRepository && (
+    <>
+      <h2>Source</h2>
+      <p>The full source is at <a href={sourceRepository}>{sourceRepository.replace('https://', '')}</a>, under GPL-3.0.</p>
+    </>
+  )}
+</Text>

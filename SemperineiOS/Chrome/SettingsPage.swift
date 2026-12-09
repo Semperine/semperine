@@ -29,6 +29,7 @@ struct SettingsPage: View {
     @AppStorage("phone.twoFingerAddress") private var twoFingerAddress = true
     @AppStorage(BrowserModel.privateLockKey) private var privateLocks = true
     @AppStorage(BrowserModel.privateLifetimeKey) private var privateLifetime = 10
+    @AppStorage(BrowserModel.autoClearKey) private var autoClearAfter = -1
     @AppStorage(PasswordSaving.enabledKey) private var offersPasswords = true
     @State private var showingClearHistory = false
     @State private var showingClearWebsiteData = false
@@ -172,6 +173,16 @@ struct SettingsPage: View {
                     SheetRule()
                     button("flame", "Clear Website Data") { showingClearWebsiteData = true }
                     SheetRule()
+                    // The same clearing, on its own once the app has been away this long.
+                    choice("timer", "Clear Data After") {
+                        Picker("Clear Data After", selection: $autoClearAfter) {
+                            Text("Leaving").tag(0)
+                            Text("1 Hour").tag(60)
+                            Text("1 Day").tag(1440)
+                            Text("Never").tag(-1)
+                        }
+                    }
+                    SheetRule()
                     button("icloud.slash", "Delete iCloud Data", tint: NookDesign.Surface.danger) { showingDeleteSync = true }
                 }
                 .confirmationDialog("Clear all browsing history on this iPhone?", isPresented: $showingClearHistory) {
@@ -199,6 +210,15 @@ struct SettingsPage: View {
                     }
                 } message: {
                     Text("Sync turns off. Nothing on this iPhone is deleted.")
+                }
+
+                // What the app does with data, in plain words, and where to ask (App Review
+                // guideline 5.1.1 wants the policy inside the app as well as on the store page).
+                SheetHeader("About")
+                SheetCard {
+                    button("doc.plaintext", "Privacy Policy") { openSite("privacy") }
+                    SheetRule()
+                    button("globe", "Support") { openSite("support") }
                 }
 
                 // The version and the build Xcode Cloud numbered, to tell one TestFlight build from the next.
@@ -234,6 +254,12 @@ struct SettingsPage: View {
             SheetRow(symbol: symbol, title: title, tint: tint)
         }
         .buttonStyle(BouncyPress(scale: 0.97))
+    }
+
+    /// A page of semperine.app in a new regular tab, Settings closed.
+    private func openSite(_ path: String) {
+        guard let url = URL(string: "https://semperine.app/\(path)") else { return }
+        model.openFromOutside(url)
     }
 
     // MARK: - State

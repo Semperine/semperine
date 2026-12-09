@@ -499,7 +499,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.6.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.aaronrolston.semperine;
+				PRODUCT_BUNDLE_IDENTIFIER = app.semperine.browser;
 				PRODUCT_MODULE_NAME = Nook;
 				PRODUCT_NAME = Semperine;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -549,7 +549,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.6.1;
-				PRODUCT_BUNDLE_IDENTIFIER = com.aaronrolston.semperine;
+				PRODUCT_BUNDLE_IDENTIFIER = app.semperine.browser;
 				PRODUCT_MODULE_NAME = Nook;
 				PRODUCT_NAME = Semperine;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -587,7 +587,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.aaronrolston.semperine;
+				PRODUCT_BUNDLE_IDENTIFIER = app.semperine.browser;
 				PRODUCT_MODULE_NAME = NookiOS;
 				PRODUCT_NAME = Semperine;
 				SDKROOT = iphoneos;
@@ -619,7 +619,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.aaronrolston.semperine;
+				PRODUCT_BUNDLE_IDENTIFIER = app.semperine.browser;
 				PRODUCT_MODULE_NAME = NookiOS;
 				PRODUCT_NAME = Semperine;
 				SDKROOT = iphoneos;

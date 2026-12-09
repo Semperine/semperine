@@ -1,0 +1,82 @@
+---
+import Text from '../layouts/Text.astro';
+import { supportIssues } from '../links';
+---
+
+<Text
+  title="Privacy Policy · Semperine"
+  description="Semperine collects nothing. What leaves your device, and where it goes."
+  path="/privacy"
+>
+  <h1>Privacy Policy</h1>
+  <p class="updated">Updated 9 December 2026. Applies to Semperine for iPhone and Mac.</p>
+
+  <p class="lede">
+    Semperine collects nothing about you. There is no account, no analytics, no advertising, no
+    tracking and no AI. The makers of Semperine never receive your browsing, your searches or
+    anything you type.
+  </p>
+
+  <h2>What stays on your device</h2>
+  <p>
+    Your tabs, history, favorites, pinned tabs, site settings, recent searches and website data
+    (cookies, storage, cache) are kept on your device. You can clear history and website data in
+    Settings at any time, forget a single site from the page menu, and have website data cleared
+    automatically when you leave the app. Private tabs keep nothing: they have their own
+    in-memory storage and no history, and on iPhone they lock with Face ID and close after a
+    time you choose.
+  </p>
+
+  <h2>Sync through your own iCloud</h2>
+  <p>
+    If you use iCloud, your spaces, favorites, pinned tabs and folders sync between your devices
+    through your own private iCloud database. Apple stores it under your Apple Account; the makers
+    of Semperine cannot read it. Open tabs and private tabs are not synced. Settings on iPhone has a
+    button that deletes everything Semperine stored in iCloud.
+  </p>
+
+  <h2>What leaves your device</h2>
+  <ul>
+    <li>
+      <strong>The websites you visit</strong> receive what any browser sends them. Semperine blocks
+      known ads and trackers, sends Global Privacy Control (a request not to sell or share your
+      data) on every page, and removes tracking parameters from links and from addresses you share.
+    </li>
+    <li>
+      <strong>Your search engine</strong> receives your searches. If Google is your search engine
+      and Search Suggestions is on, the words you type are sent to Google to suggest searches as
+      you type. Addresses are never sent, private tabs never send anything, and you can turn
+      Search Suggestions off in Settings.
+    </li>
+    <li>
+      <strong>Filter lists</strong> for the ad and tracker blocker are downloaded from their
+      publishers (AdGuard, EasyList, uBlock Origin and Fanboy) without cookies or any identifier.
+    </li>
+    <li>
+      <strong>Apple</strong> provides iCloud sync, on-device translation and dictation (language
+      files are downloaded from Apple when first needed), Face ID for private tabs and saving
+      passwords to your Passwords app. Apple’s privacy policy covers these.
+    </li>
+    <li>
+      <strong>On the Mac</strong>, extensions you choose to install are downloaded from the Chrome
+      Web Store.
+    </li>
+  </ul>
+
+  <h2>Crash reports and TestFlight</h2>
+  <p>
+    If you choose to share analytics with app developers in your device’s settings, Apple may pass
+    anonymous crash reports to the makers of Semperine. Beta testers using TestFlight can send
+    feedback and screenshots; TestFlight shares only what you send. Nothing else is reported.
+  </p>
+
+  <h2>Children</h2>
+  <p>Semperine collects no information from anyone, including children.</p>
+
+  <h2>Changes and questions</h2>
+  <p>
+    If this policy changes, the new version will be posted here with a new date. Semperine is open
+    source, so anyone can check what it does. Questions are welcome on the
+    {supportIssues ? <a href={supportIssues}>project’s issue tracker</a> : 'project’s issue tracker'}.
+  </p>
+</Text>
