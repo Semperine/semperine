@@ -232,7 +232,8 @@ final class MiniBrowserWindowController: NSWindowController, NSWindowDelegate {
 
 extension MiniBrowserWindowController: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, .miniOpenInSpace, .miniShare]
+        // One labelled button, as in Arc's small window (owner, 2026-12-10: no icons, no Share).
+        [.flexibleSpace, .miniOpenInSpace]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -253,8 +254,8 @@ extension MiniBrowserWindowController: NSToolbarDelegate {
         case .miniOpenInSpace:
             // Semperine has one list of tabs, so the page always goes back to the main window.
             let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-            item.image = NSImage(systemSymbolName: "macwindow.badge.plus", accessibilityDescription: "Open as a Tab")
-            item.label = "Open as a Tab"
+            item.title = "Open in Main Window"
+            item.label = "Open in Main Window"
             item.toolTip = "Open this page as a tab in the main window (⌘O)"
             item.isBordered = true
             item.target = self

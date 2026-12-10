@@ -21,7 +21,7 @@ public struct EmptyWebsiteView: View {
     public init() {}
 
     public var body: some View {
-        GeometryReader { proxy in
+        GeometryReader { _ in
             ZStack {
                 // Match the container background so this reads as chrome, not webview content.
                 let accent = windowState.isIncognito ? NookDesign.Surface.incognitoAccent : (actions?.accentColor ?? .accentColor)
@@ -37,82 +37,10 @@ public struct EmptyWebsiteView: View {
                     .nookElevation(.raised)
                     .animation(NookDesign.Motion.standard, value: isActive)
 
-                // The start page: favorites, and nothing else.
-                if !windowState.isIncognito, let spaceID = windowState.spaceID {
-                    let favorites = tabs.favorites(of: spaceID)
-                    if !favorites.isEmpty {
-                        StartPageFavorites(items: favorites, width: proxy.size.width)
-                    }
-                }
+                // Nothing on the empty page (owner, 2026-12-10: the favorite tiles were dropped;
+                // favorites stay at the top of the sidebar).
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-/// Favorites as a centered grid of icons with their names, as on Safari's start page.
-private struct StartPageFavorites: View {
-    @Environment(BrowserWindowState.self) private var windowState
-    @Environment(TabsController.self) private var tabs
-    let items: [Item]
-    let width: CGFloat
-
-    private static let tile: CGFloat = 64
-    private static let cell: CGFloat = 96
-    private static let gap: CGFloat = 20
-
-    var body: some View {
-        let fitting = max(1, Int((width - 2 * Self.gap + Self.gap) / (Self.cell + Self.gap)))
-        let columns = min(items.count, min(fitting, 6))
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.fixed(Self.cell), spacing: Self.gap), count: columns),
-            spacing: Self.gap
-        ) {
-            ForEach(items) { item in
-                StartPageTile(
-                    title: tabs.title(for: item),
-                    icon: tabs.session(for: item.id)?.favicon ?? Image(systemName: "globe"),
-                    tile: Self.tile, width: Self.cell
-                ) {
-                    tabs.select(item.id, in: windowState)
-                }
-            }
-        }
-        .padding(Self.gap)
-    }
-}
-
-private struct StartPageTile: View {
-    let title: String
-    let icon: Image
-    let tile: CGFloat
-    let width: CGFloat
-    let open: () -> Void
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: open) {
-            VStack(spacing: NookDesign.Spacing.md) {
-                icon
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: tile / 2, height: tile / 2)
-                    .frame(width: tile, height: tile)
-                    .background(NookDesign.Radius.shape(NookDesign.Radius.xl).fill(isHovering ? NookDesign.Surface.fillPressed : NookDesign.Surface.fill))
-                Text(title)
-                    .font(NookDesign.Font.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .frame(width: width)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(title)
-        .onHover { hovering in
-            withAnimation(NookDesign.Motion.hover(hovering)) { isHovering = hovering }
         }
     }
 }

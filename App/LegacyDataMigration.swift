@@ -60,10 +60,16 @@ enum LegacyDataMigration {
         guard !fm.fileExists(atPath: target.appendingPathComponent("default.store").path),
               !fm.fileExists(atPath: target.appendingPathComponent("Tabs").path)
         else { return }
-        // Where each earlier id kept its Library: Semperine's own earlier container first, then
-        // Nook's ids, which shared this app's Library.
-        let sources = [(previousSandboxedID, home.appendingPathComponent("Library/Containers/\(previousSandboxedID)/Data/Library", isDirectory: true))]
-            + previousBundleIDs.map { ($0, library) }
+        // Where each earlier copy kept its Library. Outside the sandbox (the Developer ID download)
+        // that is first this app's own container, where the TestFlight build keeps its data; then
+        // Semperine's earlier container; then Nook's ids, which shared this app's Library.
+        let ownContainer = home.appendingPathComponent("Library/Containers/\(currentBundleID)/Data/Library", isDirectory: true)
+        var sources: [(String, URL)] = []
+        if ownContainer.standardizedFileURL.path != library.standardizedFileURL.path {
+            sources.append((currentBundleID, ownContainer))
+        }
+        sources.append((previousSandboxedID, home.appendingPathComponent("Library/Containers/\(previousSandboxedID)/Data/Library", isDirectory: true)))
+        sources += previousBundleIDs.map { ($0, library) }
         guard let found = sources.first(where: { source in
             fm.fileExists(atPath: source.1.appendingPathComponent("Application Support")
                 .appendingPathComponent(source.0).appendingPathComponent("default.store").path)
@@ -82,7 +88,7 @@ enum LegacyDataMigration {
 
         if oldLibrary != library {
             // Extension packages, kept by name rather than by id, also live in the old container.
-            copy(oldSupport.appendingPathComponent("Semperine"), to: appSupport.appendingPathComponent("Semperine"))
+            merge(oldSupport.appendingPathComponent("Semperine"), into: appSupport.appendingPathComponent("Semperine"))
         }
 
         // In the sandbox `persistentDomain(forName:)` reads only this container's preferences, so
@@ -137,6 +143,20 @@ enum LegacyDataMigration {
             }
         }
         log.notice("Copied \(stores.count, privacy: .public) data stores, skipped \(skipped, privacy: .public) regenerable caches")
+    }
+
+    /// Copies what `into` lacks, folder by folder. A folder left by an older build outside the
+    /// sandbox (an empty `Extensions`, say) would otherwise stop the whole copy.
+    private static func merge(_ from: URL, into to: URL) {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: to.path, isDirectory: &isDir), isDir.boolValue,
+              fm.fileExists(atPath: from.path, isDirectory: &isDir), isDir.boolValue,
+              let children = try? fm.contentsOfDirectory(at: from, includingPropertiesForKeys: nil)
+        else { return copy(from, to: to) }
+        for child in children {
+            merge(child, into: to.appendingPathComponent(child.lastPathComponent))
+        }
     }
 
     private static func copy(_ from: URL, to: URL) {

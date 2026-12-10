@@ -3,7 +3,7 @@
 
 /** The notarized Mac app: a GitHub release asset of the public source repository, for example
  *  https://github.com/<owner>/<repo>/releases/latest/download/Semperine.zip */
-export const macDownload = '';
+export const macDownload = 'https://github.com/Semperine/semperine/releases/latest/download/Semperine.zip';
 
 /** The public TestFlight link from App Store Connect: https://testflight.apple.com/join/<code> */
 export const iPhoneTestFlight = '';

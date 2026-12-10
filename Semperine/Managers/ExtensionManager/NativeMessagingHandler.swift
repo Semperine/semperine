@@ -95,7 +95,7 @@ final class NativeMessagingHandler: NSObject {
             // (tokens, proxy settings, debug switches) is handed to another program.
             process.environment = [
                 "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-                "HOME": NSHomeDirectory(),
+                "HOME": Self.userHome.path,
                 "TMPDIR": NSTemporaryDirectory(),
                 "USER": NSUserName(),
             ]
@@ -177,7 +177,7 @@ final class NativeMessagingHandler: NSObject {
             // A plain environment, as for the long-lived helper above.
             process.environment = [
                 "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-                "HOME": NSHomeDirectory(),
+                "HOME": Self.userHome.path,
                 "TMPDIR": NSTemporaryDirectory(),
                 "USER": NSUserName(),
             ]
@@ -258,6 +258,34 @@ final class NativeMessagingHandler: NSObject {
         "Library/Application Support/Mozilla/NativeMessagingHosts",
     ]
 
+    /// Folders browsers read for hosts installed for every user. Chrome's is not under Application
+    /// Support; macOS puts Apple's iCloud Passwords host (`com.apple.passwordmanager`) there.
+    private static let systemManifestDirectories = [
+        "/Library/Google/Chrome/NativeMessagingHosts",
+        "/Library/Application Support/Chromium/NativeMessagingHosts",
+        "/Library/Microsoft/Edge/NativeMessagingHosts",
+        "/Library/Application Support/Mozilla/NativeMessagingHosts",
+    ]
+
+    /// Apple's helper for the iCloud Passwords extension. It ships in the system's App cryptex,
+    /// outside the usual install folders, so it is allowed by its exact path only.
+    private static let applePasswordsHelper =
+        "/System/Cryptexes/App/System/Library/CoreServices/PasswordManagerBrowserExtensionHelper.app/Contents/MacOS/PasswordManagerBrowserExtensionHelper"
+
+    /// `/System/Cryptexes` is a link to `/System/Volumes/Preboot/Cryptexes`, so the helper's real
+    /// path is this one.
+    private static let applePasswordsHelperResolved =
+        URL(fileURLWithPath: applePasswordsHelper).resolvingSymlinksInPath().path
+
+    /// The user's real home folder. In the sandbox `NSHomeDirectory()` and
+    /// `homeDirectoryForCurrentUser` are the app's container, where no other app installs a host.
+    static let userHome: URL = {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+    }()
+
     /// Find a host manifest for `applicationId` that allows the calling extension, and return
     /// its validated executable. Mirrors Chrome's rules: the manifest `name` must match, the
     /// type must be stdio, the path must be absolute, and the caller must be listed in
@@ -274,12 +302,15 @@ final class NativeMessagingHandler: NSObject {
         }
 
         let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
+        let home = Self.userHome
         let manifestName = "\(applicationId).json"
         var manifestPaths: [URL] = []
         for dir in Self.manifestDirectories {
             manifestPaths.append(home.appendingPathComponent(dir).appendingPathComponent(manifestName))
             manifestPaths.append(URL(fileURLWithPath: "/\(dir)").appendingPathComponent(manifestName))
+        }
+        for dir in Self.systemManifestDirectories {
+            manifestPaths.append(URL(fileURLWithPath: dir).appendingPathComponent(manifestName))
         }
 
         for manifestURL in manifestPaths {
@@ -314,6 +345,7 @@ final class NativeMessagingHandler: NSObject {
             guard !binaryPath.contains(".."),
                   fm.isExecutableFile(atPath: canonicalPath),
                   allowedPrefixes.contains(where: { canonicalPath.hasPrefix($0) })
+                    || (binaryPath == Self.applePasswordsHelper && canonicalPath == Self.applePasswordsHelperResolved)
             else {
                 Self.logger.error("SECURITY: Refusing host binary \(canonicalPath, privacy: .public) from \(manifestURL.path, privacy: .public)")
                 continue

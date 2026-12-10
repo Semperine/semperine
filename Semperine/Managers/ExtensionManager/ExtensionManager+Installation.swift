@@ -890,13 +890,18 @@ extension ExtensionManager {
             return
         }
 
-        // A row copied from Semperine's earlier id points into that id's container; its package
-        // was copied into this one (`LegacyDataMigration`), so point the row there.
-        let oldContainer = "/Containers/\(LegacyDataMigration.previousSandboxedID)/Data/"
-        let thisContainer = "/Containers/\(Bundle.main.bundleIdentifier ?? LegacyDataMigration.shippingBundleID)/Data/"
+        // A row copied by `LegacyDataMigration` points into the container it came from: Semperine's
+        // earlier id, or this app's own container when this copy runs outside the sandbox (the
+        // Developer ID download after the TestFlight build). Its package was copied into this
+        // app's Library, so point the row there.
+        let thisLibrary = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].path + "/"
+        let containers = [LegacyDataMigration.previousSandboxedID, Bundle.main.bundleIdentifier ?? LegacyDataMigration.shippingBundleID]
+            .map { "\(LegacyDataMigration.realHome.path)/Library/Containers/\($0)/Data/Library/" }
+            .filter { $0 != thisLibrary }
         var movedRows = 0
-        for entity in entities where entity.packagePath.contains(oldContainer) {
-            entity.packagePath = entity.packagePath.replacingOccurrences(of: oldContainer, with: thisContainer)
+        for entity in entities {
+            guard let old = containers.first(where: { entity.packagePath.hasPrefix($0) }) else { continue }
+            entity.packagePath = thisLibrary + entity.packagePath.dropFirst(old.count)
             movedRows += 1
         }
         if movedRows > 0 { try? self.context.save() }
