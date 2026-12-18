@@ -44,12 +44,16 @@ public final class HistoryManager {
 
     public func switchProfile(_ profileId: UUID?) { currentProfileId = profileId }
 
+    /// Moves on after every write lands, so a view listing visits knows to read them again.
+    public private(set) var revision = 0
+
     private func enqueue(_ operation: @escaping @Sendable (HistoryStore) async -> Void) {
         let previous = pendingWrite
         let storeTask = storeTask
-        pendingWrite = Task {
+        pendingWrite = Task { [weak self] in
             await previous?.value
             await operation(storeTask.value)
+            self?.revision += 1
         }
     }
 
@@ -83,7 +87,9 @@ public final class HistoryManager {
     /// Bare host for omnibox inline autofill, e.g. `facebo` -> `facebook.com`. Nil when nothing qualifies.
     /// Skips the pending-write await the other reads take: a keystroke-rate query wants speed, and a
     /// host that is one visit stale autofills the same either way.
-    public func autofillHost(prefix: String, minVisits: Int = 2) async -> String? {
+    /// One visit is enough, as in Safari: a site seen once is still the one meant when nothing
+    /// else starts with those letters (owner, 2026-12-13). The most-visited match still wins.
+    public func autofillHost(prefix: String, minVisits: Int = 1) async -> String? {
         let profile = currentProfileId
         guard !Task.isCancelled else { return nil }
         return await storeTask.value.autofillHost(prefix: prefix, profile: profile, minVisits: minVisits)

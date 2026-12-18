@@ -37,6 +37,13 @@ extension PageSession {
                 UIAction(title: "Open in New Tab", image: UIImage(systemName: "plus.square.on.square")) { _ in
                     self?.openInNewTab(url, foreground: false)
                 },
+                UIAction(title: "Download Linked File", image: UIImage(systemName: "arrow.down.circle")) { _ in
+                    guard let webView, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
+                    webView.startDownload(using: URLRequest(url: url)) { [weak self] download in
+                        self?.controller?.sessionDelegate?.addDownload(
+                            download, originalURL: url, suggestedFilename: url.lastPathComponent)
+                    }
+                },
                 UIAction(title: "Copy Link", image: UIImage(systemName: "link")) { _ in
                     // A private tab's link stays on this device: no Universal Clipboard.
                     let local = self?.isPrivate ?? true

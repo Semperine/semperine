@@ -48,6 +48,10 @@ struct TidyDownloadToast: View {
         .frame(maxWidth: maxWidth, alignment: .leading)
         .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.xl))
         .task(id: download.id) {
+            // Not focused, so VoiceOver would not read it: it is spoken as it appears.
+            var announcement = AttributedString("Download renamed to \(download.displayName). Undo is in the notice.")
+            announcement.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(announcement).post()
             try? await Task.sleep(for: visibleFor)
             if downloads.lastTidied === download { downloads.dismissTidyToast() }
         }

@@ -23,7 +23,6 @@ private struct MediaControlsTabTitle: View {
             .padding(.top, 4)
             .lineLimit(1)
             .truncationMode(.tail)
-            .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .leading)))
     }
 }
 
@@ -68,16 +67,10 @@ struct MediaControlsView: View {
         return activeMediaTab?.isAudioMuted == true
     }
 
-    /// The video showing above carries its own controls, so the bar stands down while it is up.
-    /// Read here rather than by the sidebar so this view's own body tracks the change.
-    private var isVideoShowing: Bool {
-        windowState.sidebarPiPController?.isShowing == true
-    }
-
     var body: some View {
         Group {
             // The tab just returned to is in view; its bar would pop back for one debounce.
-            if hasActiveMedia, !isVideoShowing, let tab = activeMediaTab, tab.itemID != windowState.selectedItemID {
+            if hasActiveMedia, let tab = activeMediaTab, tab.itemID != windowState.selectedItemID {
                 VStack(spacing: 8) {
                     // Tab name (shows on hover)
                     if isHovering {
@@ -91,7 +84,6 @@ struct MediaControlsView: View {
                                 .scaledToFit()
                                 .frame(width: 20, height: 20)
                                 .clipShape(NookDesign.Radius.shape(NookDesign.Radius.xs))
-                                .transition(.opacity.combined(with: .scale(scale: 0.8)))
                         }
 
                         if shouldShowFavicon {
@@ -113,7 +105,6 @@ struct MediaControlsView: View {
                             .buttonStyle(NookIconButtonStyle(size: 24))
                             .foregroundStyle(Color.white)
                             .help("Previous")
-                            .transition(.opacity.combined(with: .scale(scale: 0.8)))
                         }
 
                         if shouldShowPreviousButton || shouldShowFavicon {
@@ -184,19 +175,6 @@ struct MediaControlsView: View {
                         .buttonStyle(NookIconButtonStyle(size: 24))
                         .foregroundStyle(Color.white)
                         .help(isMuted ? "Unmute" : "Mute")
-
-                        // Bring the video itself back into the sidebar above this bar.
-                        if tab.hasVideoContent || tab.hasPlayingVideo {
-                            Spacer(minLength: 0)
-
-                            Button("Maximize", systemImage: "arrow.up.left.and.arrow.down.right") {
-                                maximize(tab)
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(NookIconButtonStyle(size: 24))
-                            .foregroundStyle(Color.white)
-                            .help("Show video in the sidebar")
-                        }
                     }
                 }
                 // Flexible gaps must shrink before the bar consumes the sidebar's outer inset.
@@ -213,16 +191,14 @@ struct MediaControlsView: View {
                 .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity)
                 .onHoverTracking { hovering in
-                    withAnimation(NookDesign.Motion.quick) {
-                        isHovering = hovering
-                    }
+                    // The tab's title shows and leaves at once, as every hover does.
+                    var instant = Transaction()
+                    instant.disablesAnimations = true
+                    withTransaction(instant) { isHovering = hovering }
                 }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .animation(NookDesign.Motion.standard, value: hasActiveMedia)
-        .animation(NookDesign.Motion.standard, value: shouldShowFavicon)
-        .animation(NookDesign.Motion.standard, value: shouldShowPreviousButton)
+        // The controls, the favicon and Previous come and go at once (owner, 2026-12-14).
         .onAppear {
             if mediaControlsManager == nil {
                 let manager = MediaControlsManager(browserManager: browserManager, windowState: windowState)
@@ -242,10 +218,6 @@ struct MediaControlsView: View {
         .onChange(of: windowState.selectedItemID) { _, _ in
             updateMediaState()
         }
-        // Minimising hands the bar a different page than it was last showing.
-        .onChange(of: windowState.sidebarPiPController?.itemID) { _, _ in
-            updateMediaState()
-        }
         // Trigger when app becomes active (user switches back to app)
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
@@ -256,21 +228,6 @@ struct MediaControlsView: View {
         .onChange(of: windowState.sidebarWidth) { _, _ in
             // SwiftUI automatically recomputes shouldShowFavicon and shouldShowPreviousButton
             // when windowState.sidebarWidth changes, so no explicit update needed
-        }
-    }
-
-    /// The counterpart of the video's minimise button. Falls back to system picture-in-picture
-    /// when the video cannot be isolated, or the sidebar is only the hover overlay.
-    private func maximize(_ tab: PageSession) {
-        // Private tabs never report leaving, and another window's tab or PiP would lose its view.
-        guard let controller = windowState.sidebarPiPController, !tab.isPrivate,
-            !browserManager.tabs.isOnScreen(tab.itemID),
-            let webView = browserManager.getWebView(for: tab.itemID, in: windowState.id) ?? tab.assignedWebView
-        else { return }
-        guard windowState.isSidebarVisible else { return PiPManager.shared.setPiP(true, for: tab, webView: webView) }
-        if tab.hasPiPActive { PiPManager.shared.setPiP(false, for: tab, webView: webView) }
-        controller.enter(session: tab, webView: webView, automatic: false) {
-            PiPManager.shared.setPiP(true, for: tab, webView: webView)
         }
     }
 
@@ -295,10 +252,7 @@ struct MediaControlsView: View {
             guard let manager = mediaControlsManager else {
                 return
             }
-            // A page the sidebar video was just minimised from wins over the manager's own
-            // search, which matches on "is playing" and so skips a paused video and leaves the
-            // previously played one showing.
-            let foundTab = windowState.sidebarPiPController?.barSession ?? manager.findActiveMediaTab()
+            let foundTab = manager.findActiveMediaTab()
 
             var resolvedTab: PageSession? = foundTab
 

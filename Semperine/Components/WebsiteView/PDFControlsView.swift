@@ -52,7 +52,6 @@ struct PDFControlsView: View {
         .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.md))
         .opacity(isVisible ? 1 : 0)
         .allowsHitTesting(isVisible)
-        .animation(NookDesign.Motion.standard, value: isVisible)
         .onHoverTracking { isHovered = $0 }
         .task(id: session.pdfControlsReveal) {
             isAutoHidden = false

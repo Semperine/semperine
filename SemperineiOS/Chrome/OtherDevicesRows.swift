@@ -79,7 +79,6 @@ struct OtherDevicesRows: View {
             Glyph("chevron.down", size: NookDesign.Size.rowGlyph - 3)
                 .foregroundStyle(.tertiary)
                 .rotationEffect(.degrees(isOpen ? 180 : 0))
-                .animation(NookDesign.Motion.bouncy, value: isOpen)
         }
         .padding(.horizontal, NookDesign.Spacing.rowPadding)
         .frame(height: NookDesign.Tab.height)

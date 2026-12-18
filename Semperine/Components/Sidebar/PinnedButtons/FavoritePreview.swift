@@ -144,10 +144,8 @@ struct FavoritePreviewOverlay: View {
                     x: min(max(edge, tile.minX), max(edge, proxy.size.width - cardWidth - edge)),
                     y: tile.maxY + NookDesign.Spacing.xs
                 )
-                .transition(.opacity)
             }
         }
-        .animation(NookDesign.Motion.quick, value: preview.itemID)
     }
 
     private func open(_ url: URL, in itemID: UUID) {

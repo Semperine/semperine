@@ -55,7 +55,6 @@ struct RegularRootView: View {
                         // Selecting in the sidebar dismisses nothing: the
                         // outline stays on screen.
                         LazyVStack(alignment: .leading, spacing: NookDesign.Spacing.lg) {
-                            FavoritesGrid(spaceID: spaceID) {}
                             TabSheetRows(spaceID: spaceID) {}
                         }
                         .padding(.horizontal, NookDesign.Spacing.rowPadding)

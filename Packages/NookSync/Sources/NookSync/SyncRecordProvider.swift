@@ -20,7 +20,7 @@ public enum SyncRecordProvider {
         }
         if let item = tree.items[id] {
             switch tree.section(of: id) {
-            case .favorites, .pinned, nil:
+            case .favorites, .pinned, .bookmarks, nil:
                 return RecordMapper.record(for: item, base: base(snapshot.systemFields[id]))
             case .tabs, .folder:
                 break // fell out of the synced scope; tombstone below

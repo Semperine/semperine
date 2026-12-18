@@ -76,20 +76,22 @@ struct RootView: View {
             if let session = model.selectedSession { TranslationHost(session: session) }
         }
         // Above both layouts: locked private tabs show nothing, the bar included.
+        // Locks and unlocks at once (owner, 2026-12-14: nothing waits to show).
         .overlay { PrivateLockCover() }
-        .animation(NookDesign.Motion.quick, value: model.privateLocked)
         // The home indicator fades away while the app is in use; the bar is the foot of the screen.
         .persistentSystemOverlays(.hidden)
         .background(HapticTaps())
         // A hardware keyboard's shortcuts, Safari's keys.
         .background(KeyCommands())
         .preferredColorScheme(scheme)
+        // Private tabs' plates, capsule and round buttons take the private step.
+        .environment(\.nookPrivateSurfaces, model.isPrivate)
         .task {
             await model.start()
             model.openDebugSheetIfRequested()
         }
         // Links from other apps open in a new tab, as Safari does.
-        .onOpenURL { model.openFromOutside($0) }
+        .onOpenURL { model.openShared($0) }
         // Handoff: the page in front can be picked up on a Mac or an iPad, and a page handed
         // off from another device opens here. Private pages are never offered.
         .userActivity(NSUserActivityTypeBrowsingWeb, isActive: handoffURL != nil) { activity in
@@ -114,8 +116,10 @@ struct CompactRootView: View {
     /// The on-screen keyboard is up. With a hardware keyboard it never comes, and typing keeps
     /// the bar where it rests instead of dropping it into the screen's corners.
     @State private var keyboardShown = false
+    /// How light the page is under the status bar.
+    @State private var pageTone: PageTone?
+    @Environment(\.colorScheme) private var colorScheme
 
-    @AppStorage("phone.twoFingerAddress") private var twoFingerAddress = true
 
     private var menuOpen: Bool { model.sheet != nil && !model.showsSwitcher }
 
@@ -136,6 +140,15 @@ struct CompactRootView: View {
         return slide.direction
     }
 
+    /// Over the page the status bar takes the page's tone, dark text on a light page and light
+    /// on a dark one, as in Safari. Over the app's own surfaces it follows the app.
+    private var statusBarStyle: UIStatusBarStyle {
+        let overPage = model.selectedSession != nil && !menuOpen && !isEditing && !model.showsSwitcher
+            && !model.pageTucked && !(model.isPrivate && model.privateLocked)
+        guard overPage, let pageTone else { return .default }
+        return pageTone == .light ? .darkContent : .lightContent
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             if let session = model.selectedSession {
@@ -150,10 +163,9 @@ struct CompactRootView: View {
                     // No pinch or double tap for the tab list (owner, 2026-12-08: a tap on a
                     // page's own menu kept opening it). A double tap is the page's own again,
                     // and the list is the bar's swipe up.
-                    onTwoFingerTap: twoFingerAddress ? {
-                        Haptics.tap()
-                        model.radialPick = .search
-                    } : nil
+                    // No two-finger tap for search (cut 2026-12-13, with its setting).
+                    onTwoFingerTap: nil,
+                    onTopTone: { pageTone = $0 }
                 )
                 // Gone at once and back at once: it changes places with its card's picture.
                 // Locked private tabs are never shown live.
@@ -184,10 +196,11 @@ struct CompactRootView: View {
             }
 
             // Behind the opened Menu the page stays where it is and dims, and a tap on it
-            // closes the Menu. Typing, it is nearly covered by the sheet's own colour, light or
-            // dark, so the results over it read; private, by the navy ground.
+            // closes the Menu. Typing, it is covered by the sheet's own colour, light or dark, so
+            // the results over it read; private, by the navy ground. Solid: at 93% and even 98% the
+            // page's text still read through it (2026-12-11).
             if menuOpen || isEditing {
-                (isEditing ? (model.isPrivate ? NookDesign.Surface.privateGround : NookDesign.Surface.sheet).opacity(0.93) : Color.black.opacity(0.4))
+                (isEditing ? (model.isPrivate ? NookDesign.Surface.privateGround : NookDesign.Surface.sheet) : Color.black.opacity(0.4))
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -212,18 +225,17 @@ struct CompactRootView: View {
                     barHeight = height
                 }
         }
+        .background(StatusBarStyler(style: statusBarStyle, scheme: colorScheme))
         // One ground for the page stepped back, the tab view and the typing: the same from
         // the first frame of each, so nothing has to fade in behind them.
-        // Private, the ground is a deep navy. The two cross-fade, so going in and out of
-        // private browsing never flashes.
+        // Private, the ground is near black; it swaps at once (owner, 2026-12-14).
         .background {
             ZStack {
                 BubbleBackdrop()
                 if model.isPrivate {
-                    NookDesign.Surface.privateGround.ignoresSafeArea().transition(.opacity)
+                    NookDesign.Surface.privateGround.ignoresSafeArea()
                 }
             }
-            .animation(Self.recede, value: model.isPrivate)
         }
         .overlay {
             if model.showsSwitcher {
@@ -278,13 +290,14 @@ struct CompactRootView: View {
             if let notice = model.notice {
                 NoticeBanner(text: notice)
                     .padding(.top, NookDesign.Spacing.sm)
-                    .transition(.move(edge: .top).combined(with: .opacity))
                     .id(notice)
             }
         }
         .animation(Self.recede, value: isEditing)
+        // The tab list, This Page and Settings rise and settle on a spring, and go the same way
+        // (owner, 2026-12-15: "put it back"; from build 54 to 84 they came and went at once,
+        // and from build 81 only the list moved, which made its close rough).
         .animation(NookDesign.Motion.bouncy, value: model.sheet != nil)
-        .animation(NookDesign.Motion.bouncy, value: model.notice)
         .onChange(of: model.selectedSession?.itemID) { old, _ in
             condensed = false
             // The page being left keeps a picture of itself for the tabs button and the cards.
@@ -328,8 +341,43 @@ final class PageHost: UIViewController {
         pin()
     }
 
+    /// The strip under the status bar is the system's, not the page's. A page that asks to run
+    /// edge to edge (`viewport-fit=cover`, as cloudflare.com does) otherwise lays its fixed
+    /// header under the clock, where no tap reaches it (owner, 2026-12-16: "I can't reach the
+    /// top"). Telling WebKit the strip is covered keeps fixed and sticky elements below it, as
+    /// Safari does; the page still scrolls under the status bar. Called for each web view hosted.
+    func coverStatusBar(of webView: WKWebView) {
+        guard let window = view.window else { return }
+        let fills = abs(view.bounds.width - window.bounds.width) < 1
+            && abs(view.bounds.height - window.bounds.height) < 1
+        let top = keepsMargins && fills ? window.safeAreaInsets.top : 0
+        if abs(webView.obscuredContentInsets.top - top) > 0.5 {
+            webView.obscuredContentInsets = UIEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
+        }
+        Self.keepTopClear(webView)
+    }
+
+    /// The obscured inset moves where a page starts, not how far up it scrolls. WebKit turns
+    /// the scroll view's own safe-area room off for an edge-to-edge page (adjustment `.never`)
+    /// and on for any other (`.always`), so scrolled back up, cloudflare.com's header settled
+    /// under the clock again (owner, 2026-12-16: "Cloudflare is still broken"). The scroll view
+    /// gets the strip as content inset only when the system has not already given it, and is
+    /// checked again after each load and as each scroll starts, since the page's choice can change.
+    static func keepTopClear(_ webView: WKWebView) {
+        let scroll = webView.scrollView
+        let fromSystem = scroll.adjustedContentInset.top - scroll.contentInset.top
+        let want = max(0, webView.obscuredContentInsets.top - fromSystem)
+        guard abs(scroll.contentInset.top - want) > 0.5 else { return }
+        let atTop = scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 1
+        scroll.contentInset.top = want
+        scroll.verticalScrollIndicatorInsets.top = want
+        // A page resting at its top stays at its (new) top.
+        if atTop { scroll.contentOffset.y = -scroll.adjustedContentInset.top }
+    }
+
     private func pin() {
         guard isViewLoaded, let window = view.window else { return }
+        for case let webView as WKWebView in view.subviews { coverStatusBar(of: webView) }
         // Only a page that fills its window has the window's margins to keep.
         let fills = abs(view.bounds.width - window.bounds.width) < 1
             && abs(view.bounds.height - window.bounds.height) < 1
@@ -372,6 +420,8 @@ struct WebViewContainer: UIViewControllerRepresentable {
     var onDoubleTap: (() -> Void)? = nil
     /// One tap with two fingers: the address field.
     var onTwoFingerTap: (() -> Void)? = nil
+    /// How light the page is under the status bar, each time that changes.
+    var onTopTone: ((PageTone) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -419,6 +469,7 @@ struct WebViewContainer: UIViewControllerRepresentable {
                 }
             }
         }
+        host.coverStatusBar(of: webView)
         context.coordinator.onScrollDirection = onScrollDirection
         context.coordinator.onPinchIn = onPinchIn
         context.coordinator.onDoubleTap = onDoubleTap
@@ -426,8 +477,11 @@ struct WebViewContainer: UIViewControllerRepresentable {
         context.coordinator.onRefresh = onRefresh
         context.coordinator.onPull = onPull
         context.coordinator.observe(webView.scrollView)
+        context.coordinator.watchLoads(webView)
         context.coordinator.claimDoubleTap(onDoubleTap != nil)
         context.coordinator.claimTwoFingers(onTwoFingerTap != nil)
+        context.coordinator.toneReader.onTone = onTopTone
+        context.coordinator.toneReader.watch(webView)
 
         let scroll = webView.scrollView
         guard scroll.contentInset.bottom != bottomInset else { return }
@@ -444,9 +498,21 @@ struct WebViewContainer: UIViewControllerRepresentable {
         var onRefresh: (() -> Void)?
         var onDoubleTap: (() -> Void)?
         var onTwoFingerTap: (() -> Void)?
+        let toneReader = PageToneReader()
         /// The page in front, so a change of page knows what it is replacing.
         weak var shown: WKWebView?
         private weak var observed: UIScrollView?
+        /// Rechecks the top room as each load starts and ends (`PageHost.keepTopClear`).
+        private var loads: NSKeyValueObservation?
+        private weak var loadsOf: WKWebView?
+
+        func watchLoads(_ webView: WKWebView) {
+            guard loadsOf !== webView else { return }
+            loadsOf = webView
+            loads = webView.observe(\.isLoading, options: [.new]) { web, _ in
+                DispatchQueue.main.async { PageHost.keepTopClear(web) }
+            }
+        }
         var onPull: ((CGFloat) -> Void)?
         /// A pull this far past the top reloads on letting go: a thumb's easy reach.
         private static let pullDistance: CGFloat = 84
@@ -560,6 +626,9 @@ struct WebViewContainer: UIViewControllerRepresentable {
 
         @objc private func panned(_ gesture: UIPanGestureRecognizer) {
             guard let scroll = observed else { return }
+            if gesture.state == .began, let web = scroll.superview as? WKWebView {
+                PageHost.keepTopClear(web)
+            }
             trackPull(gesture, in: scroll)
             // The very top of a page always shows the whole bar; there is nothing to
             // reclaim and the page has not been read into yet.

@@ -40,6 +40,10 @@ public enum Parent: Codable, Hashable, Sendable {
     case pinned(spaceID: UUID)
     case tabs(spaceID: UUID)
     case folder(itemID: UUID)
+    /// The space's bookmarks: links and folders kept out of the sidebar, opened from the
+    /// Bookmarks button (owner, 2026-12-13: "a proper bookmarks folder that can sync between the
+    /// devices… hidden behind a button"). Synced; a build from before it skips these records.
+    case bookmarks(spaceID: UUID)
 
     public var isSection: Bool {
         if case .folder = self { return false }
@@ -49,7 +53,7 @@ public enum Parent: Codable, Hashable, Sendable {
     /// The space a section belongs to; nil for a folder.
     public var spaceID: UUID? {
         switch self {
-        case .favorites(let id), .pinned(let id), .tabs(let id): return id
+        case .favorites(let id), .pinned(let id), .tabs(let id), .bookmarks(let id): return id
         case .folder: return nil
         }
     }
@@ -95,14 +99,18 @@ public struct Item: Identifiable, Codable, Hashable, Sendable {
     public var deletedAt: Date?
     /// Set on a folder whose tabs follow a source (`reconcileLive`).
     public var live: LiveSource?
+    /// A bookmark folder's colour (`FolderTint`'s raw value), or nil for none. Synced in the
+    /// folder record's `pageTitle`, which folders never used, so older builds keep and ignore it.
+    public var tint: String?
 
-    public init(id: UUID = UUID(), parent: Parent, order: OrderKey, kind: ItemKind, customTitle: String? = nil, modifiedAt: Date = Date(), deletedAt: Date? = nil, live: LiveSource? = nil) {
+    public init(id: UUID = UUID(), parent: Parent, order: OrderKey, kind: ItemKind, customTitle: String? = nil, modifiedAt: Date = Date(), deletedAt: Date? = nil, live: LiveSource? = nil, tint: String? = nil) {
         self.id = id
         self.parent = parent
         self.order = order
         self.kind = kind
         self.customTitle = customTitle
         self.live = live
+        self.tint = tint
         self.modifiedAt = modifiedAt
         self.deletedAt = deletedAt
     }

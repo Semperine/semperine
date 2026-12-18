@@ -4,7 +4,7 @@
 //  NookUI
 //
 //  The app-side work the shared rows, menus and settings tabs trigger that is not a
-//  TabsController intent: split view, the floating dialogs, the tab-closure toast, the
+//  TabsController intent: the floating dialogs, the tab-closure toast, the
 //  window's accent, and the two AppKit services (pasteboard, share sheet).
 //  BrowserManager conforms on macOS.
 //
@@ -14,10 +14,6 @@ import NookBlocker
 import NookWeb
 
 @MainActor public protocol TabActions: AnyObject {
-    /// Shows `itemID` beside the window's selected tab.
-    func enterSplit(with itemID: UUID, placeOnRight: Bool, in window: BrowserWindowState)
-    /// Ends the window's split and keeps both tabs open.
-    func separateSplit(in window: BrowserWindowState)
     /// The "Edit Pinned URL" dialog. `onSave` gets the edited URL; the app closes the dialog.
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void)
     /// The "New Space" dialog. `onCreate` gets the name and the accent hex.
@@ -34,8 +30,8 @@ import NookWeb
     func setExtensionSet(ofProfile profile: UUID, to set: UUID?)
     /// The extension set every profile without a choice uses; nil where there are no extensions.
     var defaultExtensionSetID: UUID? { get }
-    /// False on iOS, where there is one scene and no split view. Menus hide the
-    /// items that would call into either.
+    /// False on iOS, where there is one scene. Menus hide the items that would
+    /// call into it.
     var supportsMultipleWindows: Bool { get }
 }
 

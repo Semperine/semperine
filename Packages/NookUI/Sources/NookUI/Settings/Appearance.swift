@@ -21,30 +21,20 @@ public struct SettingsAppearanceTab: View {
     public var body: some View {
         @Bindable var settings = nookSettings
         SettingsFormShell(embedded: embedded) {
-            Section("Theme") {
-                Picker("Appearance", selection: $settings.appearanceMode) {
+            // One card (owner, 2026-12-15: tidy Settings; Look and Layout held a row each). The
+            // sidebar is always on the left and pages always have their border; the favorite
+            // previews went with the Mac's favorites (owner, 2026-12-13: cut the extras).
+            Section {
+                SettingsMenuRow("Appearance", selection: $settings.appearanceMode) {
                     ForEach(AppearanceMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
+                #if os(macOS)
+                Toggle("Show link addresses on hover", isOn: $settings.showLinkStatusBar)
+                #endif
             }
-
-            // Every row here is about the Mac window: a sidebar side, the
-            // floating URL bar, and a hover preview. None has a touch meaning.
-            #if os(macOS)
-            Section("Layout") {
-                Picker("Sidebar Position", selection: $settings.sidebarPosition) {
-                    ForEach(SidebarPosition.allCases) { provider in
-                        Text(provider.displayName).tag(provider)
-                    }
-                }
-                Toggle("Preview link URL on hover", isOn: $settings.showLinkStatusBar)
-                Toggle("Show previews when hovering favorites", isOn: $settings.favoritePreviews)
-                Toggle("Translucent sidebar", isOn: $settings.themeTranslucency)
-                Toggle("Hide border", isOn: $settings.hideWebContentBorder)
-            }
-            #endif
         }
-        .formStyle(.grouped)
+        .settingsForm()
     }
 }

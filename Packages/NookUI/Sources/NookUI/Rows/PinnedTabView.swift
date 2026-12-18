@@ -25,6 +25,9 @@ public struct PinnedTabView<Icon: View>: View {
     var glowHost: String?
     /// The window is inactive.
     var isDimmed: Bool = false
+    /// One flat colour for every tile, the address field's (Mac, owner 2026-12-13: "they should
+    /// match the address bar"); the chosen tile adds a border. Overrides `colors`.
+    var plate: Color?
     var action: () -> Void
 
     @State private var isHovered: Bool = false
@@ -43,8 +46,10 @@ public struct PinnedTabView<Icon: View>: View {
         colors: SpaceTheme.TileColors? = nil,
         glowHost: String? = nil,
         isDimmed: Bool = false,
+        plate: Color? = nil,
         action: @escaping () -> Void
     ) {
+        self.plate = plate
         self.tabName = tabName
         self.tabURL = tabURL
         self.tabIcon = tabIcon
@@ -63,14 +68,23 @@ public struct PinnedTabView<Icon: View>: View {
             ZStack {
                 NookDesign.Radius.shape(NookDesign.Radius.md)
                     .fill(backgroundColor)
+                    .overlay {
+                        // A plate tile brightens a step under the pointer.
+                        if plate != nil, isHovered {
+                            NookDesign.Radius.shape(NookDesign.Radius.md).fill(NookDesign.Surface.fill)
+                        }
+                    }
                     .animation(NookDesign.Motion.hover(isHovered), value: isHovered)
-                if let glow, colors != nil {
+                if let glow, colors != nil, plate == nil {
                     glowImage(glow)
                         .opacity(NookDesign.Surface.favoriteGlowOpacity(dark: colorScheme == .dark, hovered: isHovered, dimmed: isDimmed))
                         .clipShape(NookDesign.Radius.shape(NookDesign.Radius.md))
                         .allowsHitTesting(false)
                 }
-                if isActive, let colors {
+                if isActive, plate != nil {
+                    NookDesign.Radius.shape(NookDesign.Radius.md)
+                        .strokeBorder(Color.primary.opacity(isDimmed ? 0.12 : 0.28), lineWidth: NookDesign.Size.favoriteBorder)
+                } else if isActive, let colors {
                     if let glow, !isDimmed {
                         glowImage(glow)
                             .mask(NookDesign.Radius.shape(NookDesign.Radius.md)
@@ -105,7 +119,7 @@ public struct PinnedTabView<Icon: View>: View {
             .frame(height: NookDesign.Size.favoriteTile)
             .frame(minWidth: NookDesign.Size.favoriteTile)
             .contentShape(NookDesign.Radius.shape(NookDesign.Radius.md))
-            .modifier(TileSelection(isActive: isActive, themed: colors != nil))
+            .modifier(TileSelection(isActive: isActive, themed: colors != nil || plate != nil))
         }
         // The action is a selection, safe to run on the press and again on the release.
         .buttonStyle(NookPressButtonStyle(onPress: action))
@@ -138,6 +152,7 @@ public struct PinnedTabView<Icon: View>: View {
     //MARK: - Colors
     /// Unthemed and selected: clear, since `nookRowSelection` draws the raised surface.
     private var backgroundColor: Color {
+        if let plate { return plate }
         if let colors {
             if isActive { return NookDesign.Surface.favoriteSelectedFill(dark: colorScheme == .dark, dimmed: isDimmed) }
             return Color(isHovered ? colors.hoverFill : colors.fill)

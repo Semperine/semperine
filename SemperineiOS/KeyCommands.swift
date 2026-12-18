@@ -23,7 +23,7 @@ struct KeyCommands: View {
             key("New Tab", "t") { model.startNewTab(private: false) }
             key("New Private Tab", "n", [.command, .shift]) { model.startNewTab(private: true) }
             key("Close Tab", "w") {
-                page { if let id = model.tabs.selectedItemID(in: model.window) { model.tabs.closeAsking(id) } }
+                page { if let id = model.tabs.selectedItemID(in: model.window) { model.tabs.closeEverywhereAsking(id) } }
             }
             key("Find on Page", "f") {
                 page {
@@ -42,6 +42,7 @@ struct KeyCommands: View {
             key("Show Previous Tab", "[", [.command, .shift]) { page { model.tabs.selectPrevious(in: model.window) } }
             key("Show All Tabs", "\\", [.command, .shift]) { model.showTabList() }
             key("Settings", ",") { model.present(.settings) }
+            key("Reopen Closed Tab", "t", [.command, .shift]) { model.tabs.reopenLastClosed(in: model.window) }
             }
         }
         .frame(width: 0, height: 0)

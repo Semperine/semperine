@@ -40,8 +40,7 @@ public actor FaviconWarmer {
         // Only the site's root icon, asked for without cookies. A saved tab's own address is never
         // requested until the tab is opened: it can carry a token, and a launch must not visit
         // every saved page. The icon the page names replaces this one when the tab loads.
-        if let root = URL(string: "/favicon.ico", relativeTo: url)?.absoluteURL,
-           let image = await PageSession.downloadImage(from: root) {
+        if let image = await PageSession.downloadRootIcon(for: url) {
             FaviconCache.shared.store(image, for: key)
             return true
         }

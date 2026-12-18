@@ -54,6 +54,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // owner's own tabs.
         if let start = UserDefaults.standard.string(forKey: "NookStartURL"), let url = URL(string: start),
            ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            #if DEBUG
+            // `-NookStartPrivate YES` as well opens it in a new private window, as on the phone.
+            startsPrivate = UserDefaults.standard.bool(forKey: "NookStartPrivate")
+            #endif
             handleIncoming(url: url)
         }
         // Seen once: a launch that came up with no window at all, and so with nothing running.
@@ -336,6 +340,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// If the browser manager isn't ready yet (cold launch via URL click),
     /// queues the URL and drains it once `browserManager` is set.
+    /// Debug only: the start address opens in a private window (`-NookStartPrivate`).
+    private var startsPrivate = false
+
     private func handleIncoming(url: URL) {
         guard let manager = browserManager else {
             AppDelegate.log.info("Queuing URL for deferred open: \(url.host ?? "", privacy: .private(mask: .hash))")
@@ -343,6 +350,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         Task { @MainActor in
+            if startsPrivate, let window = manager.createIncognitoWindow() {
+                startsPrivate = false
+                window.isSidebarVisible = true
+                manager.tabs.open(url: url, in: window, placement: .newTab)
+                return
+            }
             if url.scheme?.lowercased() == NookURLCommand.scheme {
                 manager.handleNookURL(url)
             } else {

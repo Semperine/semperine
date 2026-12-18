@@ -12,110 +12,84 @@ import NookBlocker
 import NookDesign
 import NookSettings
 
-public struct SettingsAdBlockerTab: View {
+/// Blocking as a few switches in Privacy, not a page of filter lists (owner, 2026-12-12: "really
+/// unnecessarily long, make it simpler and just part of a single menu"). The default lists are
+/// always on with the blocker. Lists turned on by an older build stay on; only the ones these
+/// switches name are added or removed.
+public struct SettingsBlockingSection: View {
     @Environment(NookSettingsService.self) var nookSettings
     @Environment(\.contentBlocker) private var contentBlocker
     @State private var isUpdatingFilters = false
 
-    /// True when another screen's form hosts these sections, as the phone's one-page Settings does.
-    private let embedded: Bool
+    /// Banners, newsletters, chat bubbles and share buttons; not cookie notices, which have
+    /// their own switch, as on the phone.
+    static let annoyanceLists = [
+        "adguard-annoyances.txt", "ublock-annoyances-others.txt",
+        "fanboy-annoyance.txt", "fanboy-social.txt",
+    ]
 
-    public init(embedded: Bool = false) { self.embedded = embedded }
+    public init() {}
 
     public var body: some View {
         @Bindable var settings = nookSettings
-        SettingsFormShell(embedded: embedded) {
-            Section {
-                Toggle("Ad & Tracker Blocker", isOn: $settings.adBlockerEnabled)
-                    .onChange(of: nookSettings.adBlockerEnabled) { _, enabled in
-                        contentBlocker?.setEnabled(enabled)
+        Section {
+            Toggle("Block ads and trackers", isOn: $settings.adBlockerEnabled)
+                .onChange(of: nookSettings.adBlockerEnabled) { _, enabled in
+                    contentBlocker?.setEnabled(enabled)
+                }
+            Toggle("Hide cookie popups", isOn: listsBinding(NookSettingsService.cookieFilterLists))
+                .disabled(!nookSettings.adBlockerEnabled)
+            Toggle("Hide other annoyances", isOn: listsBinding(Self.annoyanceLists))
+                .disabled(!nookSettings.adBlockerEnabled)
+            LabeledContent {
+                if isUpdatingFilters {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Button("Update Now") {
+                        isUpdatingFilters = true
+                        Task {
+                            await contentBlocker?.recompileFilterLists()
+                            isUpdatingFilters = false
+                        }
                     }
-            } footer: {
-                Group {
-                Text("Filter lists update automatically every 24 hours.")
+                    .disabled(!nookSettings.adBlockerEnabled)
+                }
+            } label: {
+                if let lastUpdate = nookSettings.adBlockerLastUpdate {
+                    Text("Filters updated \(lastUpdate, style: .relative) ago")
+                } else {
+                    Text("Filters")
+                }
             }
+        } header: {
+            Text("Blocking")
+        } footer: {
+            Text("Filters update by themselves every day. Turn blocking off for one site in that site's controls.")
                 .settingsFooter()
-            }
-
-            if nookSettings.adBlockerEnabled {
-                Section("Status") {
-                    HStack {
-                        if isUpdatingFilters {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("Updating filter lists...")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            if let lastUpdate = nookSettings.adBlockerLastUpdate {
-                                Text("Last updated: \(lastUpdate, style: .relative) ago")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Update Filters") {
-                                isUpdatingFilters = true
-                                Task {
-                                    await contentBlocker?.recompileFilterLists()
-                                    isUpdatingFilters = false
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Section("Default Filter Lists") {
-                    ForEach(FilterListManager.defaultLists, id: \.filename) { list in
-                        LabeledContent {
-                            Text(list.category.rawValue)
-                                .font(NookDesign.Font.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, NookDesign.Spacing.sm)
-                                .padding(.vertical, NookDesign.Spacing.xxs)
-                                .background(NookDesign.Surface.fill)
-                                .clipShape(NookDesign.Radius.shape(NookDesign.Radius.xs))
-                        } label: {
-                            Label {
-                                Text(list.name)
-                            } icon: {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                            }
-                        }
-                    }
-                }
-
-                if !FilterListManager.optionalLists.isEmpty {
-                    ForEach(FilterListManager.FilterListCategory.allCases, id: \.rawValue) { category in
-                        let listsInCategory = FilterListManager.optionalLists.filter { $0.category == category }
-                        if !listsInCategory.isEmpty {
-                            Section(category.rawValue) {
-                                ForEach(listsInCategory, id: \.filename) { list in
-                                    Toggle(list.name, isOn: Binding(
-                                        get: { nookSettings.enabledOptionalFilterLists.contains(list.filename) },
-                                        set: { enabled in
-                                            if enabled {
-                                                nookSettings.enabledOptionalFilterLists.append(list.filename)
-                                            } else {
-                                                nookSettings.enabledOptionalFilterLists.removeAll { $0 == list.filename }
-                                            }
-                                            contentBlocker?.filterListManager.enabledOptionalFilterListFilenames = Set(nookSettings.enabledOptionalFilterLists)
-                                            Task {
-                                                await contentBlocker?.recompileFilterLists()
-                                            }
-                                        }
-                                    ))
-                                }
-                            }
-                        }
-                    }
-
-                    Section {
-                        Text("Enabling additional lists improves blocking but increases memory usage.")
-                            .font(NookDesign.Font.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
         }
-        .formStyle(.grouped)
+    }
+
+    /// On when every list it names is on.
+    private func listsBinding(_ filenames: [String]) -> Binding<Bool> {
+        Binding(
+            get: {
+                nookSettings.adBlockerEnabled
+                    && filenames.allSatisfy { nookSettings.enabledOptionalFilterLists.contains($0) }
+            },
+            set: { on in
+                for filename in filenames {
+                    if on {
+                        if !nookSettings.enabledOptionalFilterLists.contains(filename) {
+                            nookSettings.enabledOptionalFilterLists.append(filename)
+                        }
+                    } else {
+                        nookSettings.enabledOptionalFilterLists.removeAll { $0 == filename }
+                    }
+                }
+                contentBlocker?.filterListManager.enabledOptionalFilterListFilenames = Set(nookSettings.enabledOptionalFilterLists)
+                Task { await contentBlocker?.recompileFilterLists() }
+            }
+        )
     }
 }

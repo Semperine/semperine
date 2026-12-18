@@ -50,6 +50,12 @@ public class BrowserWindowState {
 
     /// Whether the sidebar menu is visible in this window
     public var isSidebarMenuVisible: Bool = false
+    /// The bookmarks panel beside the sidebar, from the top row's bookmark button or ⌘B.
+    public var isBookmarksVisible: Bool = false
+    /// Whether the History section at the sidebar's foot is unfolded; remembered likewise.
+    public var isHistoryVisible: Bool = UserDefaults.standard.bool(forKey: "sidebar.historyOpen") {
+        didSet { UserDefaults.standard.set(isHistoryVisible, forKey: "sidebar.historyOpen") }
+    }
 
     /// The theme of the space being made while the sidebar's Create a Space flow is open, nil
     /// otherwise. The window shows it as a preview before the space exists.
@@ -58,9 +64,6 @@ public class BrowserWindowState {
     /// How far the library has been pulled open by a swipe in progress, in points; nil while no
     /// swipe drives it and `isSidebarMenuVisible` alone says where it sits.
     public var libraryDrag: CGFloat?
-
-    /// Whether the Portrait capture card (a framed screenshot of the page) is open.
-    public var isPortraitCaptureVisible: Bool = false
 
     /// The Control-Tab switcher while it is open over this window.
     public var tabSwitcher: TabSwitcherState?
@@ -83,7 +86,6 @@ public class BrowserWindowState {
     /// Whether the extension library panel is visible in this window
     public var isExtensionLibraryVisible: Bool = false
 
-    /// Whether the Boost panel for the selected page is open in this window
 
     // MARK: - App-side objects
     //

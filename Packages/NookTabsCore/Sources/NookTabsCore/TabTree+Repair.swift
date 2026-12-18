@@ -64,7 +64,7 @@ extension TabTree {
             guard space(spaceID) != nil else { return fallback }
             // Favorites hold tabs only; a folder drops into the same space's pinned section.
             return item.isFolder ? .pinned(spaceID: spaceID) : item.parent
-        case .pinned(let spaceID), .tabs(let spaceID):
+        case .pinned(let spaceID), .tabs(let spaceID), .bookmarks(let spaceID):
             return space(spaceID) == nil ? fallback : item.parent
         case .folder(let folderID):
             guard let host = self.item(folderID) else {

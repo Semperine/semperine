@@ -11,10 +11,13 @@ import NookWeb
 import SwiftUI
 
 extension BrowserManager {
-    /// Arc's spaces in order, each with its pinned and Today sections, its profile's favorites,
-    /// nested folders, custom tab names and theme color. Each Arc profile becomes a Nook profile
-    /// with Arc's name. Arc's member card is kept beside the tabs. Air Traffic Control rules and the last 30 days of archived tabs come over too.
-    /// Returns what came in as a sentence, or nil when no space did.
+    /// Arc's sidebar in Semperine's shape (owner, 2026-12-18: Arc closes on 2026-12-22): one
+    /// space, so nothing lands out of sight. Arc's favorites become pinned tabs, the synced top of
+    /// the sidebar. With one Arc space, its pinned tabs are pinned too and its pinned folders go
+    /// to the bookmarks; with several, each space becomes a bookmarks folder in the space's colour
+    /// holding its pinned tabs and folders. Today tabs come in as tabs. Extensions and the last 30
+    /// days of archived tabs come over as before. Returns what came in as a sentence, or nil when
+    /// nothing did.
     @discardableResult
     func importArcData() async -> String? {
         let result = await importManager.importArcSidebarData()
@@ -24,47 +27,59 @@ extension BrowserManager {
         }
         pendingExtensionImports += importManager.arcExtensionIDs()
         installPendingExtensionImports()
-        guard let window = importWindow else { return nil }
-        // Onboarding starts with one space holding a Google tab; beside Arc's spaces it is only an extra.
-        let starters = nookSettings?.didFinishOnboarding == false
-            ? tabs.orderedSpaces.filter { space in
-                !space.isAgent && tabs.items(inSpace: space.id).allSatisfy {
-                    $0.parent == .tabs(spaceID: space.id) && $0.url?.host == TabsController.homeURL.host
-                }
-            }.map(\.id) : []
+        guard let window = importWindow, let spaceID = importSpaceID(window), !result.spaces.isEmpty else { return nil }
 
-        var lastSpace = tabs.orderedSpaces.last?.id
-        var firstImported: UUID?
-        var profileSpaces: [String: UUID] = [:]
-        var arcSpaceIDs: [String: UUID] = [:]
         var tabCount = 0, folderCount = 0
-        for space in result.spaces {
-            guard let spaceID = tabs.createSpace(
-                name: space.title, icon: space.emoji ?? "",
-                accentHex: space.accentHex ?? "#7C7C7C", after: lastSpace,
-                sharingLoginsWith: profileSpaces[space.profile],
-                profileName: result.profileNames[space.profile]
-            ) else { continue }
-            lastSpace = spaceID
-            arcSpaceIDs[space.id] = spaceID
-            firstImported = firstImported ?? spaceID
-            if profileSpaces[space.profile] == nil { profileSpaces[space.profile] = spaceID }
-
-            // Arc shows a profile's favorites in each of its spaces; a Nook space has its own.
-            importArc(result.favorites[space.profile] ?? [], into: .favorites(spaceID: spaceID), window: window, tabs: &tabCount, folders: &folderCount)
-            importArc(space.pinned, into: .pinned(spaceID: spaceID), window: window, tabs: &tabCount, folders: &folderCount)
-            importArc(space.unpinned, into: .tabs(spaceID: spaceID), window: window, tabs: &tabCount, folders: &folderCount)
-            tabs.setAllFolders(open: false, space: spaceID)
+        // Arc shows a profile's favorites in each of its spaces: bring each profile's once.
+        var profiles: [String] = []
+        for space in result.spaces where !profiles.contains(space.profile) { profiles.append(space.profile) }
+        var seen = Set<String>()
+        let favorites = profiles.flatMap { result.favorites[$0] ?? [] }.filter { node in
+            guard case let .tab(url, _, _) = node else { return true }
+            return seen.insert(url).inserted
         }
+        importArc(favorites, into: .pinned(spaceID: spaceID), window: window, tabs: &tabCount, folders: &folderCount)
 
-        guard let firstImported else { return nil }
-        if window.spaceID.map(starters.contains) ?? true { tabs.setSpace(firstImported, in: window) }
-        starters.forEach { tabs.deleteSpace($0) }
+        if result.spaces.count == 1 {
+            importArc(result.spaces[0].pinned, into: .pinned(spaceID: spaceID), window: window, tabs: &tabCount, folders: &folderCount)
+        } else {
+            for space in result.spaces where !space.pinned.isEmpty {
+                guard let folderID = tabs.addBookmarkFolder(space.title, tint: space.accentHex.flatMap(arcTint), in: window)
+                else { continue }
+                folderCount += 1
+                importArc(space.pinned, into: .folder(itemID: folderID), window: window, tabs: &tabCount, folders: &folderCount)
+            }
+        }
+        for space in result.spaces {
+            importArc(space.unpinned, into: .tabs(spaceID: spaceID), window: window, tabs: &tabCount, folders: &folderCount)
+        }
+        // Tabs keep no folders: the ones that came in with pinned or Today tabs go to the bookmarks.
+        tabs.foldFoldersIntoBookmarks()
+        tabs.setAllFolders(open: false, space: spaceID)
+        for folder in tabs.bookmarkFolders(in: window) { tabs.setFolder(folder.item.id, open: false) }
 
-        let archived = tabs.importArchive(arcArchiveEntries(result.archive, spaceIDs: arcSpaceIDs, existing: tabs.archive.entries))
+        let spaceIDs = Dictionary(result.spaces.map { ($0.id, spaceID) }, uniquingKeysWith: { first, _ in first })
+        let archived = tabs.importArchive(arcArchiveEntries(result.archive, spaceIDs: spaceIDs, existing: tabs.archive.entries))
         nookSettings?.didImportFromArc = true
         Self.importLog.notice("Arc import: \(archived) archived tabs")
-        return arcImportSummary(spaces: arcSpaceIDs.count, tabs: tabCount, folders: folderCount, rules: 0, archived: archived)
+        return arcImportSummary(spaces: 0, tabs: tabCount, folders: folderCount, rules: 0, archived: archived)
+    }
+
+    /// The folder colour nearest an Arc space's colour, or none for a grey one.
+    private func arcTint(_ hex: String) -> String? {
+        let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard digits.count >= 6, let value = UInt32(digits.prefix(6), radix: 16) else { return nil }
+        let r = Double((value >> 16) & 0xFF) / 255, g = Double((value >> 8) & 0xFF) / 255, b = Double(value & 0xFF) / 255
+        let high = max(r, g, b), low = min(r, g, b), range = high - low
+        guard high > 0, range / high > 0.18 else { return "gray" }
+        var hue: Double
+        if high == r { hue = 60 * ((g - b) / range).truncatingRemainder(dividingBy: 6) }
+        else if high == g { hue = 60 * ((b - r) / range + 2) }
+        else { hue = 60 * ((r - g) / range + 4) }
+        if hue < 0 { hue += 360 }
+        let hues: [(String, Double)] = [("red", 0), ("orange", 30), ("yellow", 52), ("green", 125),
+                                        ("mint", 175), ("blue", 212), ("purple", 280), ("pink", 330), ("red", 360)]
+        return hues.min { abs($0.1 - hue) < abs($1.1 - hue) }?.0
     }
 
     func importDiaData() async {

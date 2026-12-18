@@ -22,10 +22,8 @@ struct DownloadIndicator: View {
         Group {
             if let download = currentDownload {
                 CircularProgressView(progress: download.progress)
-                    .transition(.slideFromTop)
             }
         }
-        .animation(NookDesign.Motion.spring, value: currentDownload?.id)
     }
 }
 

@@ -305,6 +305,11 @@ extension PageSession: WKUIDelegate {
     }
 
     // MARK: - File Upload Support
+    // The Mac only. On the phone WebKit's own picker (Photo Library, Take Photo or Video, Choose
+    // File), as in Safari, comes up only while this method is missing: from iOS 18.4 WebKit
+    // calls it when present, and the phone's presenter answered nil, so every upload was
+    // cancelled (2026-12-15).
+    #if os(macOS)
     public func webView(
         _ webView: WKWebView,
         runOpenPanelWith parameters: WKOpenPanelParameters,
@@ -320,6 +325,7 @@ extension PageSession: WKUIDelegate {
             over: webView,
             completion: completionHandler)
     }
+    #endif
 
     // MARK: - Full-Screen Video Support
     public func webView(

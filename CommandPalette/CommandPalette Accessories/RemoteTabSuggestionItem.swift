@@ -3,8 +3,7 @@
 //  RemoteTabSuggestionItem.swift
 //  Nook
 //
-//  A tab open on one of the user's other Macs, published through iCloud sync.
-//  Selecting it opens the URL here; the trailing label names the device.
+//  Created by Maciek Bagiński on 18/08/2025.
 //
 
 import SwiftUI
@@ -12,35 +11,16 @@ import NookDesign
 import NookWeb
 import NookUI
 
+/// A tab open on another device, with that device's name in place of the site.
 struct RemoteTabSuggestionItem: View {
     let tab: SearchManager.RemoteTabMatch
     var isSelected: Bool = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 0) {
-            HStack(spacing: 9) {
-                ZStack {
-                    Image(systemName: "laptopcomputer")
-                        .font(NookDesign.Font.label)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14, height: 14)
-                }
-                .frame(width: 24, height: 24)
-                .background(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(NookDesign.Surface.fill))
-                .clipShape(
-                    NookDesign.Radius.shape(NookDesign.Radius.xs)
-                )
-                Text(tab.title)
-                    .font(NookDesign.Font.label)
-                    .foregroundStyle(isSelected ? .white : .primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            Spacer()
-            Text(tab.deviceName)
-                .font(NookDesign.Font.secondary)
-                .foregroundStyle(isSelected ? .white : .secondary)
+        PaletteRow(title: tab.title, detail: tab.deviceName) {
+            Image(systemName: "laptopcomputer")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
     }
 }

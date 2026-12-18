@@ -5,7 +5,7 @@
 //
 //  Created by Bain Gurley on 17/09/2026.
 //
-//  The app side of NookUI's seam: the split view, the floating dialogs, the tab-closure
+//  The app side of NookUI's seam: the floating dialogs, the tab-closure
 //  toast, the window accent, and the two AppKit services the shared menus need.
 //
 
@@ -25,14 +25,6 @@ extension BrowserManager: TabActions {
     }
 
     var defaultExtensionSetID: UUID? { ExtensionSetRegistry.shared.defaultSetID }
-
-    func enterSplit(with itemID: UUID, placeOnRight: Bool, in window: BrowserWindowState) {
-        splitManager.enterSplit(with: itemID, placeOn: placeOnRight ? .right : .left, in: window)
-    }
-
-    func separateSplit(in window: BrowserWindowState) {
-        splitManager.separate(in: window)
-    }
 
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void) {
         dialogManager.showDialog(

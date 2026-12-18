@@ -13,7 +13,18 @@ private struct DefaultSpaceThemeKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PrivateSurfacesKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 public extension EnvironmentValues {
+    /// True in private browsing (a Mac private window, the phone's private tabs): grounds,
+    /// cards and plates take the private colours.
+    var nookPrivateSurfaces: Bool {
+        get { self[PrivateSurfacesKey.self] }
+        set { self[PrivateSurfacesKey.self] = newValue }
+    }
+
     /// True while the chrome shows a space with no custom theme.
     var nookUsesDefaultSpaceTheme: Bool {
         get { self[DefaultSpaceThemeKey.self] }
@@ -30,6 +41,10 @@ public extension View {
                 shape.fill(Color.black)
                     .shadow(color: .black.opacity(0.20), radius: 6, x: 0, y: 2)
                     .shadow(color: .black.opacity(0.08), radius: 1, x: 0, y: 0)
+                    // A soft, wide lift, so the page frame stands off the sidebar in dark mode,
+                    // where the two tight ones vanish into the ground (owner, 2026-12-13: "a
+                    // light shadow to add more depth and separation").
+                    .shadow(color: .black.opacity(0.22), radius: 18, x: 0, y: 6)
                     .overlay {
                         shape.fill(Color.black).blendMode(.destinationOut)
                     }
@@ -44,10 +59,7 @@ public extension View {
 
     /// A layer that floats over content: solid raised card, hairline edge, floating shadow.
     func nookFloatingSurface<S: InsettableShape>(in shape: S) -> some View {
-        self.clipShape(shape)
-            .background(shape.fill(NookDesign.Surface.raised))
-            .overlay(shape.strokeBorder(NookDesign.Surface.hairline, lineWidth: NookDesign.Size.hairlineWidth))
-            .nookElevation(.floating)
+        modifier(FloatingSurface(shape: shape))
     }
 
     /// Controls over video: a dark scrim, whatever the page or appearance.
@@ -81,8 +93,6 @@ public struct NookTabButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? NookDesign.Tab.pressScale : 1)
-            .animation(reduceMotion ? nil : NookDesign.Motion.quick, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in if pressed { onPress?() } }
     }
 }
@@ -103,9 +113,34 @@ public extension View {
     /// Tab card shared by sidebar rows, split rows and native drag previews: the theme-tinted
     /// selection fill, a hover fill, and a continuous `Tab.radius` shape.
     func nookTabSurface(selected: Bool, hovered: Bool = false) -> some View {
+        modifier(TabSurface(selected: selected, hovered: hovered))
+    }
+}
+
+/// `nookTabSurface`: the row's plate, the private step in private browsing.
+private struct TabSurface: ViewModifier {
+    let selected: Bool
+    let hovered: Bool
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
+
+    func body(content: Content) -> some View {
         let shape = NookDesign.Radius.shape(NookDesign.Tab.radius)
-        return clipShape(shape)
-            .background(shape.fill(selected ? NookDesign.Surface.selection : hovered ? NookDesign.Surface.fill : .clear))
+        content.clipShape(shape)
+            .background(shape.fill(selected ? NookDesign.Surface.selection(private: isPrivate)
+                                   : hovered ? NookDesign.Surface.fill(private: isPrivate) : .clear))
             .contentShape(shape)
+    }
+}
+
+/// `nookFloatingSurface`: the raised card, near black in a private window.
+private struct FloatingSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
+
+    func body(content: Content) -> some View {
+        content.clipShape(shape)
+            .background(shape.fill(NookDesign.Surface.raised(private: isPrivate)))
+            .overlay(shape.strokeBorder(NookDesign.Surface.hairline, lineWidth: NookDesign.Size.hairlineWidth))
+            .nookElevation(.floating)
     }
 }

@@ -16,50 +16,21 @@ struct SpaceContextMenu: View {
     @Environment(\.tabActions) private var actions
     let space: SpaceRecord
     let canDelete: Bool
-    let onEditThemeColor: () -> Void
-    let onOpenSettings: () -> Void
     let onDeleteSpace: () -> Void
 
-    init(
-        space: SpaceRecord,
-        onEditThemeColor: @escaping () -> Void,
-        canDelete: Bool,
-        onOpenSettings: @escaping () -> Void,
-        onDeleteSpace: @escaping () -> Void
-    ) {
+    init(space: SpaceRecord, canDelete: Bool, onDeleteSpace: @escaping () -> Void) {
         self.space = space
         self.canDelete = canDelete
-        self.onEditThemeColor = onEditThemeColor
-        self.onOpenSettings = onOpenSettings
         self.onDeleteSpace = onDeleteSpace
     }
 
     var body: some View {
-        Group {
-            // Space settings
-            Button {
-                onOpenSettings()
+        // Spaces have no colours of their own (owner, 2026-12-12), so Delete is all that is left.
+        if canDelete {
+            Button(role: .destructive) {
+                showDeleteConfirmation()
             } label: {
-                Label("Sidebar Color", systemImage: "gear")
-            }
-
-            if !space.isAgent {
-                Button {
-                    onEditThemeColor()
-                } label: {
-                    Label("Edit Theme Color…", systemImage: "paintpalette")
-                }
-            }
-
-            Divider()
-
-            // Delete space
-            if canDelete {
-                Button(role: .destructive) {
-                    showDeleteConfirmation()
-                } label: {
-                    Label("Delete Space", systemImage: "trash")
-                }
+                Label("Delete Space", systemImage: "trash")
             }
         }
     }

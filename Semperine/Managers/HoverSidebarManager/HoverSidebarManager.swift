@@ -121,6 +121,10 @@ final class HoverSidebarManager: ObservableObject {
         // The expanded address panel extends beyond the sidebar. Keep its host alive
         // until the editor dismisses through Escape, navigation, or an outside click.
         if isOverlayVisible, addressEditingWindows.contains(activeState.id) || siteSettingsWindows.contains(activeState.id) { return }
+        // Nor while This Page is open beside it: it stays until closed (a click outside, Escape,
+        // or a choice), wherever the pointer goes (owner, 2026-12-13: "Needs to be more sturdy
+        // and stay open").
+        if isOverlayVisible, activeState.isExtensionLibraryVisible || activeState.isBookmarksVisible { return }
 
         // Mouse and window frames are in screen coordinates
         let mouse = NSEvent.mouseLocation
@@ -136,7 +140,9 @@ final class HoverSidebarManager: ObservableObject {
         }
 
         // Use saved width when sidebar is collapsed to size the overlay and sticky zone
+        // The bookmarks panel beside the sidebar counts as the sidebar.
         let overlayWidth = max(activeState.sidebarWidth, activeState.savedSidebarWidth)
+            + (activeState.isBookmarksVisible ? BookmarksOverlay.width + BookmarksOverlay.gap : 0)
 
         // Edge zone calculation
         var inTriggerZone = false
@@ -162,9 +168,8 @@ final class HoverSidebarManager: ObservableObject {
         // Show sidebar if: in trigger zone, OR (sidebar visible AND (in keep-open zone OR over sidebar content))
         let shouldShow = inTriggerZone || (isOverlayVisible && (inKeepOpenZone || inSidebarContentZone))
         if shouldShow != isOverlayVisible {
-            withAnimation(NookDesign.Motion.standard) {
-                isOverlayVisible = shouldShow
-            }
+            // Smooth but quick, 0.22 s (owner, 2026-12-14: at once felt wrong for the sidebar; "smooth but still quick").
+            withAnimation(NookDesign.Motion.standard) { isOverlayVisible = shouldShow }
         }
     }
 }

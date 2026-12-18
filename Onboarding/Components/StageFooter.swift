@@ -46,8 +46,8 @@ struct StageFooter: View {
             } label: {
                 HStack {
                     Text(primaryText)
-                        .font(NookDesign.Font.allo(14, weight: .semibold))
-                        .foregroundStyle(.black)
+                        .font(NookDesign.Font.allo(15, weight: .semibold))
+                        .foregroundStyle(.white)
                         .contentTransition(.numericText(value: Double(primaryText.count)))
                     if(isLoading) {
                         RoundedSpinner()
@@ -55,15 +55,14 @@ struct StageFooter: View {
                     } else {
                         Image(systemName: "return")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.black.opacity(0.8))
+                            .foregroundStyle(.white.opacity(0.85))
                         
                     }
 
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 24)
-                .background(.white)
-                .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+                .background(NookDesign.Surface.accent, in: Capsule())
             }
             .buttonStyle(ScaleButtonStyle())
             .disabled(isLoading)
@@ -72,12 +71,20 @@ struct StageFooter: View {
                     if currentStage == 1, let onSkip { onSkip() } else { onBack() }
                 } label: {
                     Text(secondaryText)
-                        .font(NookDesign.Font.allo(14, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .padding(12)
+                        .font(NookDesign.Font.allo(15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 20)
+                        .background(NookDesign.Surface.fillPressed, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(isLoading)
+                // With the keyboard on Back or Skip, Return does that, never the root's Continue.
+                .onKeyPress(.return) {
+                    guard !isLoading else { return .ignored }
+                    if currentStage == 1, let onSkip { onSkip() } else { onBack() }
+                    return .handled
+                }
             }
 
         }

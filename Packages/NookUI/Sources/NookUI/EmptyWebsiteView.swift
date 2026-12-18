@@ -27,15 +27,13 @@ public struct EmptyWebsiteView: View {
                 let accent = windowState.isIncognito ? NookDesign.Surface.incognitoAccent : (actions?.accentColor ?? .accentColor)
                 let isActive = windowRegistry.activeWindowId == windowState.id
 
-                let theme = windowState.isIncognito ? nil : windowState.spaceDraftTheme ?? windowState.spaceID.flatMap { tabs.space($0)?.theme }
-                SpaceChromeBackground(theme: theme, accent: accent, isActive: isActive)
+                SpaceChromeBackground(theme: nil, accent: accent, isActive: isActive)
                     #if os(macOS)
                     // A private window's empty page wears the same colour as its chrome.
                     .privateChrome(windowState.isIncognito)
                     #endif
                     .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
                     .nookElevation(.raised)
-                    .animation(NookDesign.Motion.standard, value: isActive)
 
                 // Nothing on the empty page (owner, 2026-12-10: the favorite tiles were dropped;
                 // favorites stay at the top of the sidebar).

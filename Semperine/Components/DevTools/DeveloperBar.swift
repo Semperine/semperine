@@ -66,9 +66,6 @@ struct DeveloperBar: View {
                     }
                 }
                 separator
-                tool("photo.on.rectangle.angled", "Capture in Portrait Mode", isOn: windowState.isPortraitCaptureVisible) {
-                    withAnimation(NookDesign.Motion.spring) { windowState.isPortraitCaptureVisible.toggle() }
-                }
                 tool("camera", "Copy Screenshot", action: copyScreenshot)
                 separator
                 Group {

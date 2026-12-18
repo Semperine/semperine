@@ -33,248 +33,239 @@ struct ExtensionLibraryView: View {
         currentTab?.url.host
     }
 
-    private let width: CGFloat = 300
+    private let width: CGFloat = 320
     private let columns = Array(repeating: GridItem(.flexible(), spacing: NookDesign.Spacing.sm), count: 4)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: NookDesign.Spacing.lg) {
-            actionTiles
-            extensionsSection
-            settingsSection
-            Rectangle().fill(NookDesign.Surface.hairline).frame(height: 1)
-            footer
-        }
-        .padding(NookDesign.Spacing.lg)
-        .frame(width: width)
+
+    /// The page's host when it is a web page; nothing for blank and internal pages.
+    private var webHost: String? {
+        guard let tab = currentTab, ["http", "https"].contains(tab.url.scheme?.lowercased()) else { return nil }
+        return tab.url.host()
     }
 
-    // MARK: - Actions
+    // The phone's This Page, at the pointer's size (owner, 2026-12-12: "make the Mac menus look
+    // pretty much identical to the iPhone ones"): the title with Reload and Settings as circles,
+    // Find, Share and Translate as tiles, then one card of what applies to this site. The Mac
+    // keeps its site permissions in a card of their own, and its extensions when there are any.
+    // Arc's Reader, Capture and Mute tiles, the Secure badge and the overflow menu are gone, and
+    // the address bar's separate site settings button with them.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            // Find, Share and Translate only (owner, 2026-12-15: "keep this thing clean");
+            // the site's settings are Settings' Websites page, reached from the header.
+            if let tab = currentTab {
+                tiles(tab)
+            }
+        }
+        .padding(12)
+        .frame(width: width)
+        .background(NookDesign.Surface.ground(private: windowState.isIncognito))
+    }
 
-    /// The top row: share, Reader, capture, sound.
-    private var actionTiles: some View {
+    // MARK: - Header and tiles
+
+    private var header: some View {
         HStack(spacing: NookDesign.Spacing.sm) {
-            Menu {
-                Button("Copy Link", systemImage: "link") {
-                    guard let url = currentTab?.url.absoluteString else { return }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(url, forType: .string)
+            Text("This Page")
+                .font(NookDesign.Font.titleLarge)
+            Spacer(minLength: 0)
+            if let tab = currentTab {
+                MacSheetCircle(symbol: "arrow.clockwise", label: "Reload") {
+                    tab.refresh()
                     onDismiss()
                 }
-                if let url = currentTab?.url {
-                    ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
+            }
+            if webHost != nil, currentTab?.isPrivate == false {
+                MacSheetCircle(symbol: "slider.horizontal.3", label: "Website Settings") {
+                    browserManager.openSettings(tab: .websites)
+                    onDismiss()
                 }
+            }
+        }
+        .padding(.leading, NookDesign.Spacing.xs)
+        .padding(.bottom, NookDesign.Spacing.xxs)
+    }
+
+    private func tiles(_ tab: PageSession) -> some View {
+        HStack(spacing: NookDesign.Spacing.md) {
+            Button {
+                onDismiss()
+                browserManager.showFindBar()
             } label: {
-                ActionTileLabel(systemImage: "square.and.arrow.up")
+                MacToolTile(symbol: "magnifyingglass", title: "Find")
+            }
+            .buttonStyle(MacTilePress())
+
+            Menu {
+                Button("Copy Link", systemImage: "link") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(tab.addressForSharing.absoluteString, localOnly: tab.isPrivate)
+                    onDismiss()
+                }
+                ShareLink(item: tab.addressForSharing) { Label("Share…", systemImage: "square.and.arrow.up") }
+            } label: {
+                MacToolTile(symbol: "square.and.arrow.up", title: "Share")
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(ActionTileStyle())
-            .help("Share")
-            .disabled(currentTab == nil)
+            .buttonStyle(MacTilePress())
 
-            Button {
-                currentTab?.toggleReader()
-                onDismiss()
-            } label: {
-                ActionTileLabel(systemImage: "text.justify.left")
-            }
-            .buttonStyle(ActionTileStyle())
-            .help(currentTab?.isReaderShown == true ? "Hide Reader" : "Show Reader")
-            .disabled(currentTab?.canTranslate != true)
-
-            Button {
-                onDismiss()
-                withAnimation(NookDesign.Motion.spring) { windowState.isPortraitCaptureVisible = true }
-            } label: {
-                ActionTileLabel(systemImage: "camera")
-            }
-            .buttonStyle(ActionTileStyle())
-            .help("Capture")
-            .disabled(currentTab == nil)
-
-            MuteButton(tab: currentTab)
-        }
-    }
-
-    // MARK: - Extensions
-
-    private var extensionsSection: some View {
-        VStack(alignment: .leading, spacing: NookDesign.Spacing.sm) {
-            Text("Extensions")
-                .font(NookDesign.Font.title)
-
-            let extensions = browserManager.extensionManager(for: windowState)?.installedExtensions.filter { $0.isEnabled } ?? []
-            LazyVGrid(columns: columns, spacing: NookDesign.Spacing.sm) {
-                ForEach(extensions, id: \.id) { ext in
-                    ExtensionGridItem(
-                        ext: ext,
-                        isPinned: settings.pinnedExtensionIDs.contains(ext.id),
-                        browserManager: browserManager,
-                        windowState: windowState,
-                        settings: settings
-                    )
-                }
-                Button(action: openWebStore) {
-                    ActionTileLabel(systemImage: "plus", compact: true)
-                }
-                .buttonStyle(ActionTileStyle())
-                .help("Add Extension…")
-            }
-        }
-    }
-
-    // MARK: - Settings
-
-    @State private var contentBlockerEnabled: Bool = true
-
-    private var settingsSection: some View {
-        VStack(alignment: .leading, spacing: NookDesign.Spacing.xs) {
-            Text("Settings")
-                .font(NookDesign.Font.title)
-                .padding(.bottom, NookDesign.Spacing.xxs)
-
-            if let host = currentHost {
-                SiteSettingRow(
-                    icon: "shield.lefthalf.filled",
-                    title: "Content Blocker",
-                    subtitle: contentBlockerEnabled ? "On" : "Off for this site",
-                    isOn: contentBlockerEnabled
-                ) {
-                    contentBlockerEnabled.toggle()
-                    browserManager.contentBlockerManager.allowDomain(host, allowed: !contentBlockerEnabled)
-                }
-                .onAppear { contentBlockerEnabled = !browserManager.contentBlockerManager.isDomainAllowed(host) }
-                .onChange(of: currentHost) { _, newHost in
-                    if let newHost { contentBlockerEnabled = !browserManager.contentBlockerManager.isDomainAllowed(newHost) }
-                }
-
-                if let tab = currentTab, tab.enhancedFingerprintingProtectionApplies {
-                    SiteSettingRow(
-                        icon: "hand.raised.fill",
-                        title: "Fingerprinting Protection",
-                        subtitle: tab.usesEnhancedFingerprintingProtection ? "Enhanced" : "Standard until you leave this site",
-                        isOn: tab.usesEnhancedFingerprintingProtection
-                    ) {
-                        if tab.usesEnhancedFingerprintingProtection {
-                            tab.reloadWithoutEnhancedFingerprintingProtection()
-                        } else {
-                            tab.reloadWithEnhancedFingerprintingProtection()
+            // Translate has choices of its own, as on the phone: into the reader's language on
+            // this Mac, or back to the original. Nothing leaves the Mac.
+            Menu {
+                Section("Translated on This Mac") {
+                    if tab.isTranslated {
+                        Button("Show Original", systemImage: "arrow.uturn.backward") {
+                            tab.showOriginal()
+                            onDismiss()
+                        }
+                    } else {
+                        Button("Translate to \(PageSession.translationTargetName)", systemImage: "translate") {
+                            tab.toggleTranslation()
+                            onDismiss()
                         }
                     }
                 }
-
-                let developer = settings.isDeveloperSite(host)
-                SiteSettingRow(
-                    icon: "hammer.fill",
-                    title: "Developer Mode",
-                    subtitle: developer ? "On" : "Off",
-                    isOn: developer
-                ) {
-                    withAnimation(NookDesign.Motion.spring) { settings.setDeveloperSite(host, on: !developer) }
-                }
-            }
-
-            SiteSettingRow(
-                icon: "pip",
-                title: "Automatic Picture-in-Picture",
-                subtitle: settings.autoPictureInPicture ? "Allowed" : "Off",
-                isOn: settings.autoPictureInPicture
-            ) {
-                settings.autoPictureInPicture.toggle()
-            }
-
-            if currentTab != nil {
-                SiteSettingRow(
-                    icon: "plus.magnifyingglass",
-                    title: "Zoom",
-                    subtitle: "\(browserManager.zoomManager.currentZoomPercentage)%",
-                    isOn: browserManager.zoomManager.currentZoomPercentage != 100,
-                    action: nil
-                ) {
-                    HStack(spacing: NookDesign.Spacing.xxs) {
-                        Button("Zoom Out", systemImage: "minus", action: zoomOut)
-                        Button("Zoom In", systemImage: "plus", action: zoomIn)
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(NookIconButtonStyle(size: NookDesign.Size.rowButton + NookDesign.Spacing.xs))
-                }
-            }
-        }
-    }
-
-    // MARK: - Footer
-
-    private var footer: some View {
-        let secure = currentTab?.url.scheme == "https"
-        return HStack {
-            Label(secure ? "Secure" : "Not Secure", systemImage: secure ? "lock.fill" : "lock.open.fill")
-                .font(NookDesign.Font.body)
-                .padding(.horizontal, NookDesign.Spacing.md)
-                .frame(height: NookDesign.Size.row)
-                .background(NookDesign.Surface.fill, in: NookDesign.Radius.shape(NookDesign.Radius.md))
-                .help(currentHost ?? "")
-
-            Spacer()
-
-            Menu {
-                Button("Clear Cache") { clear(cache: true) }
-                    .disabled(currentHost == nil)
-                Button("Clear Cookies") { clear(cache: false) }
-                    .disabled(currentHost == nil)
-                Divider()
-                Button("Manage Extensions…") {
-                    browserManager.openSettings(tab: .extensions)
-                    onDismiss()
-                }
-                Button("Add Extension…", action: openWebStore)
-                Divider()
-                Button("All Site Settings…", action: onShowMoreMenu)
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: NookDesign.Size.spaceIcon, weight: .semibold))
-                    .frame(width: NookDesign.Size.iconButton + NookDesign.Spacing.xs,
-                           height: NookDesign.Size.iconButton + NookDesign.Spacing.xs)
-                    .background(NookDesign.Surface.fillPressed, in: Circle())
-                    .contentShape(Circle())
+                MacToolTile(symbol: "translate", title: tab.isTranslated ? "Translated" : "Translate")
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .fixedSize()
-            .help("More")
+            .buttonStyle(MacTilePress())
+            .disabled(!tab.canTranslate)
+            .opacity(tab.canTranslate ? 1 : 0.4)
         }
     }
 
-    /// Extensions come from the Chrome Web Store, whose pages get Nook's install button.
-    private func openWebStore() {
-        browserManager.tabs.open(url: Self.webStoreURL, in: windowState, placement: .newTab)
-        onDismiss()
+}
+
+// MARK: - The phone's sheet parts, at the pointer's size
+
+private let macSheetRadius: CGFloat = NookDesign.Radius.xl
+
+/// A card of rows on the sheet ground, as the phone's `SheetCard`.
+private struct MacSheetCard<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(NookDesign.Surface.raised(private: isPrivate), in: NookDesign.Radius.shape(macSheetRadius))
+            .clipShape(NookDesign.Radius.shape(macSheetRadius))
     }
+}
 
-    private static let webStoreURL = URL(string: "https://chromewebstore.google.com/category/extensions")!
+/// A grey glyph, a title, and whatever the row holds at the right.
+private struct MacSheetRow<Trailing: View>: View {
+    let symbol: String
+    let title: String
+    @ViewBuilder var trailing: Trailing
 
-    private func clear(cache: Bool) {
-        guard let host = currentHost else { return }
-        Task {
-            if cache {
-                await browserManager.cacheManager.clearCacheForDomain(host)
-            } else {
-                await browserManager.cookieManager.deleteCookiesForDomain(host)
-            }
+    var body: some View {
+        HStack(spacing: NookDesign.Spacing.md + NookDesign.Spacing.xxs) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
+            Text(title)
+                .font(NookDesign.Tab.font)
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: NookDesign.Spacing.md)
+            trailing
         }
-        onDismiss()
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .contentShape(Rectangle())
     }
+}
 
-    // MARK: - Zoom Helpers
-
-    private func zoomIn() {
-        guard let tab = currentTab, let webView = tab.webView else { return }
-        browserManager.zoomManager.zoomIn(for: webView)
+private struct MacSheetRule: View {
+    var body: some View {
+        NookDesign.Surface.hairline
+            .frame(height: NookDesign.Size.hairlineWidth)
+            .padding(.horizontal, 16)
     }
+}
 
-    private func zoomOut() {
-        guard let tab = currentTab, let webView = tab.webView else { return }
-        browserManager.zoomManager.zoomOut(for: webView)
+private struct MacSheetHeader: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(NookDesign.Font.allo(13, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 16)
+            .padding(.top, NookDesign.Spacing.xs)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One of the page's quick tools: glyph over a short name, a third of the row.
+private struct MacToolTile: View {
+    let symbol: String
+    let title: String
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
+
+    var body: some View {
+        VStack(spacing: NookDesign.Spacing.sm) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(height: 20)
+            Text(title)
+                .font(NookDesign.Font.allo(13, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 68)
+        .background(NookDesign.Surface.raised(private: isPrivate), in: NookDesign.Radius.shape(macSheetRadius - 4))
+        .contentShape(NookDesign.Radius.shape(macSheetRadius - 4))
+    }
+}
+
+/// A round button: a filled circle a step above the sheet, a bold glyph.
+private struct MacSheetCircle: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
+    let symbol: String
+    let label: String
+    var size: CGFloat = 28
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.43, weight: .bold))
+                .foregroundStyle(.secondary)
+                .frame(width: size, height: size)
+                .background(NookDesign.Surface.fillPressed(private: isPrivate), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(MacTilePress(scale: 0.88))
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The phone's press, at the pointer's size: dimmed at once, no shrink (owner, 2026-12-14).
+private struct MacTilePress: ButtonStyle {
+    var scale: CGFloat = 0.95
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// A whole row that can be pressed: it darkens a touch rather than shrinking.
+private struct MacRowPress: ButtonStyle {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? NookDesign.Surface.fillPressed(private: isPrivate) : .clear)
     }
 }
 
@@ -282,6 +273,7 @@ struct ExtensionLibraryView: View {
 
 /// Arc's square action tile: a raised dark key with a soft top light, pressing in a touch.
 private struct ActionTileStyle: ButtonStyle {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovering = false
 
@@ -290,8 +282,8 @@ private struct ActionTileStyle: ButtonStyle {
             .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             .background {
                 NookDesign.Radius.shape(NookDesign.Radius.lg)
-                    .fill(configuration.isPressed ? NookDesign.Surface.fillPressed
-                          : isHovering && isEnabled ? NookDesign.Surface.fillPressed : NookDesign.Surface.fill)
+                    .fill(configuration.isPressed ? NookDesign.Surface.fillPressed(private: isPrivate)
+                          : isHovering && isEnabled ? NookDesign.Surface.fillPressed(private: isPrivate) : NookDesign.Surface.fill(private: isPrivate))
                     .overlay(alignment: .top) {
                         // The light catching the key's top edge.
                         NookDesign.Radius.shape(NookDesign.Radius.lg)
@@ -299,8 +291,6 @@ private struct ActionTileStyle: ButtonStyle {
                     }
             }
             .contentShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(NookDesign.Motion.quick, value: configuration.isPressed)
             .animation(NookDesign.Motion.hover(isHovering), value: isHovering)
             .onHoverTracking { isHovering = $0 }
     }
@@ -313,7 +303,6 @@ private struct ActionTileLabel: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: compact ? NookDesign.Size.spaceIcon : NookDesign.Size.spaceIcon + 4, weight: .regular))
-            .contentTransition(.symbolEffect(.replace))
             .frame(maxWidth: .infinity)
             .frame(height: NookDesign.Size.essentialsTile)
     }
@@ -440,6 +429,7 @@ private struct ExtensionGridItem: View {
 /// Arc's settings row: a round icon, white when the setting is on, a title and its state.
 /// Tapping the row flips it; a row with its own controls passes `action: nil`.
 private struct SiteSettingRow<Trailing: View>: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let icon: String
     let title: String
     let subtitle: String
@@ -458,7 +448,6 @@ private struct SiteSettingRow<Trailing: View>: View {
                 .foregroundStyle(isOn ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
                 .frame(width: iconSize, height: iconSize)
                 .background(isOn ? Color.primary : Color.primary.opacity(0.16), in: Circle())
-                .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
                     .font(NookDesign.Font.label)
@@ -466,18 +455,17 @@ private struct SiteSettingRow<Trailing: View>: View {
                 Text(subtitle)
                     .font(NookDesign.Font.secondary)
                     .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
             }
             Spacer(minLength: 0)
             trailing()
         }
         .padding(.horizontal, NookDesign.Spacing.xs)
         .padding(.vertical, NookDesign.Spacing.xs)
-        .background(isHovering && action != nil ? NookDesign.Surface.fill : .clear, in: NookDesign.Radius.shape(NookDesign.Radius.md))
+        .background(isHovering && action != nil ? NookDesign.Surface.fill(private: isPrivate) : .clear, in: NookDesign.Radius.shape(NookDesign.Radius.md))
         .contentShape(NookDesign.Radius.shape(NookDesign.Radius.md))
         .onHoverTracking { isHovering = $0 }
-        .onTapGesture { withAnimation(NookDesign.Motion.quick) { action?() } }
-        .animation(NookDesign.Motion.quick, value: isOn)
+        // On and off at once, glyph and note (owner, 2026-12-14: nothing waits to show).
+        .onTapGesture { action?() }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(action == nil ? [] : .isButton)
         .accessibilityValue(isOn ? "On" : "Off")
@@ -486,7 +474,7 @@ private struct SiteSettingRow<Trailing: View>: View {
         .focusable(action != nil)
         .onKeyPress(.space) {
             guard let action else { return .ignored }
-            withAnimation(NookDesign.Motion.quick) { action() }
+            action()
             return .handled
         }
     }

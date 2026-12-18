@@ -18,7 +18,6 @@ import NookWeb
 public struct SettingsGeneralTab: View {
     @Environment(TabsController.self) private var tabs
     @Environment(NookSettingsService.self) var nookSettings
-    @State private var showingAddSite = false
     @State private var showingAddEngine = false
     @State private var showingDeleteSyncData = false
 
@@ -69,160 +68,15 @@ public struct SettingsGeneralTab: View {
     public var body: some View {
         @Bindable var settings = nookSettings
         SettingsFormShell(embedded: embedded) {
-            #if os(macOS)
-            Section {
-                DefaultBrowserRow()
-            }
-
-            // Quitting is a macOS-only concept.
-            Section {
-                Toggle("Warn before quitting Semperine", isOn: $settings.askBeforeQuit)
-                    .disabled(true)
-            }
-
-            Section {
-                Toggle("Keep videos playing in the sidebar", isOn: $settings.autoPictureInPicture)
-            } footer: {
-                Group {
-                Text("Leaving a tab with a playing video moves it into a small window above the sidebar media controls.")
-            }
-                .settingsFooter()
-            }
-            #endif
-
-            #if os(macOS)
-            Section {
-                Picker("Links from other apps open in", selection: $settings.externalLinksInMiniWindow) {
-                    Text("Mini window").tag(true)
-                    Text("New tab").tag(false)
-                }
-                Toggle("Allow semperine:// links", isOn: $settings.allowNookURLs)
-            } footer: {
-                Group {
-                Text("semperine:// links let launchers like Raycast and Alfred open pages and search.")
-            }
-                .settingsFooter()
-            }
-            #endif
-
-            #if os(macOS)
-            Section {
-                Toggle("Translate pages automatically", isOn: $settings.translateAutomatically)
-            } footer: {
-                Group {
-                Text("Pages in another language are translated on this Mac as they load. Show Original keeps a site in its own language until you quit.")
-            }
-                .settingsFooter()
-            }
-            #endif
-
-            Section {
-                Toggle("Nest tabs opened from links", isOn: $settings.nestTabsFromLinks)
-            } footer: {
-                Group {
-                Text("A tab opened from a link sits under the page that opened it, and Back returns to that page.")
-            }
-                .settingsFooter()
-            }
-
-            Section {
-                Toggle("Sync favorites and pinned tabs with iCloud", isOn: Binding(
-                    get: { nookSettings.syncEnabled },
-                    set: { enabled in
-                        nookSettings.syncEnabled = enabled
-                        if enabled {
-                            tabs.syncEngine?.start()
-                        } else {
-                            tabs.syncEngine?.stop(discardState: false)
-                        }
-                    }
-                ))
-                LabeledContent("Status") {
-                    Text(syncStatusText)
-                        .foregroundStyle(.secondary)
-                }
-                Button("Delete iCloud Data…", role: .destructive) {
-                    showingDeleteSyncData = true
-                }
-            } header: {
-                Text("iCloud Sync")
-            } footer: {
-                Group {
-                Text("Favorites and pinned tabs stay the same on every device signed into your iCloud account. Each device also lists its open tabs for your other devices to see. Private windows are never synced.")
-            }
-                .settingsFooter()
-            }
-            .confirmationDialog(
-                "Delete all Semperine data from iCloud?",
-                isPresented: $showingDeleteSyncData
-            ) {
-                Button("Delete iCloud Data", role: .destructive) {
-                    nookSettings.syncEnabled = false
-                    Task { await tabs.syncEngine?.deleteCloudData() }
-                }
-            } message: {
-                Text("Sync turns off and every synced tab is removed from your iCloud account. Nothing on this device is deleted.")
-            }
-
-            Section {
-                Picker("Tab Management", selection: Binding(
-                    get: { nookSettings.tabManagementMode },
-                    set: { nookSettings.tabManagementMode = $0 }
-                )) {
-                    ForEach(TabManagementMode.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-
-                Picker("On Startup", selection: Binding(
-                    get: { nookSettings.startupLoadMode },
-                    set: { nookSettings.startupLoadMode = $0 }
-                )) {
-                    ForEach(StartupLoadMode.allCases) { mode in
-                        Text(startupName(mode)).tag(mode)
-                    }
-                }
-
-                Button("Unload All Inactive Tabs") {
-                    tabs.unloadAllHidden()
-                }
-            } header: {
-                Text("Performance")
-            } footer: {
-                Group {
-                VStack(alignment: .leading, spacing: NookDesign.Spacing.xs) {
-                    Label(
-                        nookSettings.tabManagementMode.description,
-                        systemImage: nookSettings.tabManagementMode.icon
-                    )
-                    Label(nookSettings.startupLoadMode.description, systemImage: "power")
-                }
-            }
-                .settingsFooter()
-            }
-
-            Section {
-                Picker("Archive tabs after", selection: $settings.archiveAfter) {
-                    Text("12 hours").tag(12)
-                    Text("24 hours").tag(24)
-                    Text("7 days").tag(168)
-                    Text("30 days").tag(720)
-                    Text("Never").tag(0)
-                }
-            } footer: {
-                Group {
-                Text("Tabs you haven't opened in that long move to the Archive. Pinned tabs and favorites stay put.")
-            }
-                .settingsFooter()
-            }
-
+            // The default browser and the search engine share one card (owner, 2026-12-15:
+            // tidy Settings; each had a card of one row).
             Section {
                 #if os(macOS)
-                LabeledContent("Default search engine") {
+                DefaultBrowserRow()
+                LabeledContent("Search engine") {
                     HStack(spacing: NookDesign.Spacing.md) {
                         searchEnginePicker(settings)
-                            .labelsHidden()
-
+                            .settingsMenuPill()
                         Button {
                             showingAddEngine = true
                         } label: {
@@ -230,8 +84,7 @@ public struct SettingsGeneralTab: View {
                         }
                         .accessibilityLabel("Add Search Engine")
                         .help("Add Search Engine")
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(SettingsCircleButtonStyle())
                     }
                 }
                 #else
@@ -243,85 +96,76 @@ public struct SettingsGeneralTab: View {
                 #endif
 
                 if let selected = nookSettings.customSearchEngines.first(where: { $0.id.uuidString == nookSettings.searchEngineId }) {
-                    LabeledContent {
-                        Button("Remove") {
+                    LabeledContent(selected.name) {
+                        Button("Remove", role: .destructive) {
                             nookSettings.customSearchEngines.removeAll { $0.id == selected.id }
                             nookSettings.searchEngineId = SearchProvider.google.rawValue
                         }
-                        .foregroundStyle(.red)
-                        .buttonStyle(.plain)
-                    } label: {
-                        Text(selected.name)
+                    }
+                }
+            } header: {
+                #if os(macOS)
+                Text("Browser")
+                #else
+                Text("Search")
+                #endif
+            }
+
+            Section {
+                #if os(macOS)
+                Toggle("Translate pages to \(PageSession.translationTargetName) automatically", isOn: $settings.translateAutomatically)
+                Toggle("Keep videos playing when you switch tabs", isOn: $settings.autoPictureInPicture)
+                #endif
+                #if os(macOS)
+                Toggle("Warn before quitting", isOn: $settings.askBeforeQuit)
+                #endif
+            } header: {
+                Text("Browsing")
+            }
+
+            Section {
+                Toggle("Sync with iCloud", isOn: Binding(
+                    get: { nookSettings.syncEnabled },
+                    set: { enabled in
+                        nookSettings.syncEnabled = enabled
+                        if enabled {
+                            tabs.syncEngine?.start()
+                        } else {
+                            tabs.syncEngine?.stop(discardState: false)
+                        }
+                    }
+                ))
+                // Status only while syncing: off, the switch says it.
+                if nookSettings.syncEnabled {
+                    LabeledContent("Status") {
+                        Text(syncStatusText)
                             .foregroundStyle(.secondary)
                     }
                 }
-            } header: {
-                Text("Search")
-            }
-
-            Section {
-                ForEach(nookSettings.siteSearchEntries) { entry in
-                    LabeledContent {
-                        HStack(spacing: NookDesign.Spacing.md) {
-                            Text(entry.domain)
-                                .foregroundStyle(.secondary)
-                            Button {
-                                nookSettings.siteSearchEntries.removeAll { $0.id == entry.id }
-                            } label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .foregroundStyle(.red)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    } label: {
-                        Label {
-                            Text(entry.name)
-                        } icon: {
-                            Circle()
-                                .fill(entry.color)
-                                .frame(
-                                    width: NookDesign.Size.statusDot,
-                                    height: NookDesign.Size.statusDot
-                                )
-                        }
+                LabeledContent("Data in iCloud") {
+                    Button("Delete…", role: .destructive) {
+                        showingDeleteSyncData = true
                     }
                 }
-
-                Button {
-                    showingAddSite = true
-                } label: {
-                    Label("Add Site", systemImage: "plus")
-                }
-
-                Button("Reset to Defaults") {
-                    nookSettings.siteSearchEntries = SiteSearchEntry.defaultSites
-                }
             } header: {
-                Text("Site Search")
+                Text("iCloud")
             } footer: {
-                Group {
-                Text("Type a prefix in the command palette and press Tab to search a site directly.")
-            }
-                .settingsFooter()
+                Text("Favorites, pinned tabs and folders stay the same on all your devices, and each shares its open tabs with the others. Private windows never sync.")
+                    .settingsFooter()
             }
 
-            #if os(macOS)
-            Section {
-                Toggle("Developer Mode", isOn: $settings.developerModeEnabled)
-                    .onChange(of: settings.developerModeEnabled) { _, on in tabs.setDeveloperMode(on) }
-            } footer: {
-                Group {
-                Text("Shows the developer bar and the console, network and performance panels.")
-            }
-                .settingsFooter()
-            }
-            #endif
         }
-        .formStyle(.grouped)
-        .sheet(isPresented: $showingAddSite) {
-            SiteSearchEntryEditor(entry: nil) { newEntry in
-                nookSettings.siteSearchEntries.append(newEntry)
+        .settingsForm()
+        .confirmationDialog(
+            "Delete all Semperine data from iCloud?",
+            isPresented: $showingDeleteSyncData
+        ) {
+            Button("Delete iCloud Data", role: .destructive) {
+                nookSettings.syncEnabled = false
+                Task { await tabs.syncEngine?.deleteCloudData() }
             }
+        } message: {
+            Text("Sync turns off and every synced tab is removed from your iCloud account. Nothing on this device is deleted.")
         }
         .sheet(isPresented: $showingAddEngine) {
             CustomSearchEngineEditor { newEngine in
@@ -369,7 +213,15 @@ private struct DefaultBrowserRow: View {
     var body: some View {
         Group {
             if isDefault {
-                Text("Semperine is your default browser")
+                // A white check on the accent (owner, 2026-12-15).
+                LabeledContent("Semperine is your default browser") {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(NookDesign.Surface.accent, in: Circle())
+                        .accessibilityHidden(true)
+                }
             } else {
                 LabeledContent("Semperine is not your default browser") {
                     Button("Make Default") {
@@ -412,7 +264,7 @@ struct CustomSearchEngineEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SettingsPillButtonStyle())
                 Button("Save") {
                     let engine = CustomSearchEngine(
                         name: name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -421,7 +273,7 @@ struct CustomSearchEngineEditor: View {
                     onSave(engine)
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(SettingsPillButtonStyle(prominent: true))
                 .disabled(name.isEmpty || urlTemplate.isEmpty)
             }
         }

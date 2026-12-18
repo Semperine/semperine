@@ -6,7 +6,7 @@
 export const macDownload = 'https://github.com/Semperine/semperine/releases/latest/download/Semperine.zip';
 
 /** The public TestFlight link from App Store Connect: https://testflight.apple.com/join/<code> */
-export const iPhoneTestFlight = '';
+export const iPhoneTestFlight = 'https://testflight.apple.com/join/7qMSfzvF';
 
 /** The public source repository made with scripts/make-public-snapshot.sh. */
 export const sourceRepository = 'https://github.com/Semperine/semperine';

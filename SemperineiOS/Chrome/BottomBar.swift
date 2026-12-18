@@ -79,6 +79,8 @@ struct BottomBar: View {
     @State private var menuExpanded = false
 
     /// How far a finger on the Menu's grabber has pulled it, up being positive.
+    /// The Menu was up as of the last change, so the bar's row knows it is coming back from it.
+    @State private var menuWasUp = false
     @State private var menuDrag: CGFloat = 0
 
     /// Where the Menu rests, and where it is with a finger on it.
@@ -109,20 +111,19 @@ struct BottomBar: View {
                     onFill: { words in
                         text = words + (isLikelyURL(words) ? "" : " ")
                         fills += 1
-                    })
+                    }, onDismiss: { isFocused = false })
                     .frame(maxHeight: .infinity)
-                    .transition(.opacity)
             }
             column
         }
-        .animation(NookDesign.Motion.quick, value: isPanel)
+        // The results are there the moment typing starts, and gone the moment it ends (owner,
+        // 2026-12-14: no waiting to see things, and 2026-12-15: "Those should be instant").
     }
 
     private var column: some View {
         VStack(spacing: NookDesign.Spacing.md) {
             if isFocused, !floats, !search.suggestions.isEmpty {
                 SuggestionList(suggestions: search.suggestions, onPick: pick)
-                    .transition(.scale(scale: 0.96, anchor: .bottom).combined(with: .opacity))
             }
             if model.isFinding, !floats, let session {
                 // The iPad's sidebar has no bar to turn into a find bar; it gets one of its own.
@@ -146,13 +147,16 @@ struct BottomBar: View {
         // The Menu's resting height springs; a finger on its grabber moves it directly.
         .animation(NookDesign.Motion.bouncy, value: menuRest)
         .onChange(of: isMenu) { _, open in
+            menuWasUp = open
             if !open {
                 menuExpanded = false
                 menuContentHeight = nil
                 menuDrag = 0
             }
         }
-        .animation(NookDesign.Motion.bouncy, value: model.isFinding)
+        // Find opens and closes at once (owner, 2026-12-14); it rises with the keyboard, which
+        // moves on its own curve.
+        .transaction(value: model.isFinding) { $0.animation = nil; $0.disablesAnimations = true }
         .animation(NookDesign.Motion.bouncy, value: findFocused)
         // Reading on down the page puts the keyboard away; the find bar stays, at the foot.
         .onChange(of: model.radialPick) { _, pick in act(on: pick) }
@@ -345,7 +349,7 @@ struct BottomBar: View {
                 }
                 .background {
                     // The address is a capsule of its own in the bar, as it is in the panel.
-                    if isPanel || isDocked { Capsule().fill(NookDesign.Surface.fillPressed).padding(.vertical, 3) }
+                    if isPanel || isDocked { Capsule().fill(NookDesign.Surface.fillPressed(private: window.isIncognito)).padding(.vertical, 3) }
                 }
 
                 if isPanel {
@@ -377,7 +381,10 @@ struct BottomBar: View {
         .padding(.horizontal, isPanel || isDocked ? NookDesign.Spacing.sm : NookDesign.Spacing.md)
         // Hung from the top in both shapes, so the row rides the bar's top edge as it rises.
         .frame(maxHeight: .infinity, alignment: floats ? .top : .center)
-        .transition(Self.swap)
+        // Back from the Menu, the address waits for the card to come down to the bar's size;
+        // shown at once it sat at the top of the tall card and rode down with it, over the
+        // list's fade (owner, 2026-12-15: the close was "a little rough").
+        .transition(menuWasUp ? Self.afterMenu : Self.swap)
         }
         }
         .frame(
@@ -433,15 +440,21 @@ struct BottomBar: View {
     }
 
     /// What is inside the bar changes places without the two showing through each other:
-    /// the old goes at once, and the new arrives as the bar reaches its new size.
+    /// the old goes at once, and the new arrives as the bar reaches its new size, as before
+    /// build 54 (owner, 2026-12-15: the Menu's motion back; its contents popping in and out
+    /// while the bar still moved made the close rough).
     private static let swap = AnyTransition.asymmetric(
-        insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.09)),
-        removal: .opacity.animation(.easeOut(duration: 0.09)))
+        insertion: .opacity.animation(.easeOut(duration: 0.12).delay(0.04)),
+        removal: .opacity.animation(.easeOut(duration: 0.06)))
+    private static let afterMenu = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeOut(duration: 0.1).delay(0.17)),
+        removal: .opacity.animation(.easeOut(duration: 0.06)))
     private static let menuSwap = AnyTransition.asymmetric(
-        insertion: .opacity.animation(.easeOut(duration: 0.16).delay(0.03)),
-        removal: .opacity.animation(.easeOut(duration: 0.09)))
-    /// The bar's own buttons shrink away and pop back rather than fading where they stand.
-    private static let pop = AnyTransition.scale(scale: 0.4).combined(with: .opacity)
+        insertion: .opacity.animation(.easeOut(duration: 0.1)),
+        removal: .opacity.animation(.easeOut(duration: 0.06)))
+    /// The bar's own buttons come and go at once as typing starts and ends (owner, 2026-12-14);
+    /// they shrank away and popped back.
+    private static let pop = AnyTransition.identity
 
     private var barColor: Color { window.isIncognito ? NookDesign.Surface.privateBar : NookDesign.Surface.bar }
 
@@ -512,7 +525,7 @@ struct BottomBar: View {
     /// Into the private tabs, then the panel for a new one. Locked private tabs ask for
     /// Face ID first, and the panel waits for that.
     private func newPrivateTab() {
-        withAnimation(BrowserModel.privateMotion) { model.showPrivate() }
+        withTransaction(BrowserModel.instant) { model.showPrivate() }
         // Locked, the private list comes up with its Unlock button instead.
         guard !model.privateLocked else {
             withAnimation(NookDesign.Motion.bouncy) { model.showTabList() }
@@ -568,21 +581,12 @@ private struct NewTabButton: View {
     let onNewTab: () -> Void
     let onPrivateTab: () -> Void
 
-    @State private var taps = 0
-
     var body: some View {
         Glyph("plus", size: NookDesign.Size.favicon - 5)
             .foregroundStyle(.secondary)
-            // Each tap gives the glyph a quick press, as a button would.
-            .phaseAnimator([1.0, 0.8, 1.0], trigger: taps) { glyph, scale in
-                glyph.scaleEffect(scale)
-            } animation: { _ in NookDesign.Motion.press }
             .frame(width: NookDesign.Size.row, height: NookDesign.Size.bottomBar)
             .contentShape(Rectangle())
-            .onTapGesture {
-                taps += 1
-                onNewTab()
-            }
+            .onTapGesture { onNewTab() }
             .onLongPressGesture(minimumDuration: 0.4) {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 onPrivateTab()
@@ -829,6 +833,9 @@ struct MenuContent: View {
     var body: some View {
         HubSheet(onHeight: { contentHeight = $0 })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Its own clip as well as the bar's: Settings' scroll view drew past the card's
+            // corners, over the page, with only the bar's (seen 2026-12-13).
+            .clipShape(RoundedRectangle(cornerRadius: BottomBar.menuRadius, style: .continuous))
             .overlay(alignment: .top) {
                 MenuGrabber(isExpanded: $isExpanded, drag: $drag)
             }
@@ -908,7 +915,8 @@ struct FloatingMenu: View {
                     .zIndex(1)
             }
         }
-        .animation(NookDesign.Motion.bouncy, value: rest)
+        // Opens and closes at once (owner, 2026-12-14); a drag on the grabber settles on its spring.
+        .transaction(value: model.sheet == nil) { $0.animation = nil; $0.disablesAnimations = true }
         .onChange(of: model.sheet == nil) { _, closed in
             if closed {
                 isExpanded = false

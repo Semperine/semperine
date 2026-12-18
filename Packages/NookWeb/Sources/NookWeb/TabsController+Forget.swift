@@ -31,6 +31,7 @@ extension TabsController {
         for space in orderedSpaces {
             collect(.favorites(spaceID: space.id))
             collect(.pinned(spaceID: space.id))
+            collect(.bookmarks(spaceID: space.id))
         }
         return hosts
     }
@@ -55,6 +56,18 @@ extension TabsController {
             cleared.formUnion(doomed.map(\.displayName))
         }
         return cleared.count
+    }
+
+    /// Empties every space's caches (disk, memory, fetch and offline caches) and keeps
+    /// cookies and storage, so no site signs out (owner, 2026-12-15: the plain Clear Cache).
+    public func clearCaches() async {
+        let types: Set<String> = [
+            WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
+            WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeOfflineWebApplicationCache,
+        ]
+        for store in persistentDataStores {
+            await store.removeData(ofTypes: types, modifiedSince: .distantPast)
+        }
     }
 
     /// Forgets one site: its cookies, storage and caches in every space's store (by the

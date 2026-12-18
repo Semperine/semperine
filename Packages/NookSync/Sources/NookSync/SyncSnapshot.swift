@@ -41,7 +41,7 @@ public struct SyncSnapshot: Codable, Equatable, Sendable {
             parent = folder.parent
         }
         switch parent {
-        case .favorites, .pinned: return parent
+        case .favorites, .pinned, .bookmarks: return parent
         case .tabs, .folder: return nil
         }
     }
@@ -74,7 +74,7 @@ public enum SyncDiff {
         var held = Set<UUID>()
         for item in tree.items.values {
             switch tree.section(of: item.id) {
-            case .favorites, .pinned:
+            case .favorites, .pinned, .bookmarks:
                 held.insert(item.id)
                 if snapshot.items[item.id] != item { out.upsertItems.append(item) }
             case nil:

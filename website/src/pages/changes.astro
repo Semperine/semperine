@@ -1,0 +1,65 @@
+---
+import Text from '../layouts/Text.astro';
+
+// What changed, newest first, in plain words. Only what the apps do now.
+const changes = [
+  {
+    date: 'December 18',
+    items: [
+      'Translating a page shows a ring in the address that fills as it works. Settings names the language pages go into: your device’s own.',
+      'Import from Arc brings favorites in as pinned tabs and each space as a bookmark folder in its colour.',
+    ],
+  },
+  {
+    date: 'December 17',
+    items: [
+      'Bookmark folders can wear a colour, and the colour syncs between Mac and iPhone.',
+      'Tabs no longer hold folders: organising happens in Bookmarks, and old folders moved there on their own.',
+      'On Mac, the bookmarks panel has search, and rows and folders drag into place.',
+      'On iPhone, the tab list starts with Back, Forward and Reload, and a swipe from the left pins a tab.',
+      'Links sent from other apps wait in Shared with You, at the top of your tabs.',
+    ],
+  },
+  {
+    date: 'December 16',
+    items: [
+      'On iPhone, a page’s top bar no longer slides under the clock, so its buttons can be tapped.',
+      'On iPhone, the tab list has its own New Tab button.',
+    ],
+  },
+  {
+    date: 'December 15',
+    items: [
+      'History on iPhone, from the page menu.',
+      'On iPhone: file uploads, the camera for sites, audio that keeps playing with the screen locked, Print, and Download Linked File.',
+      'On Mac, every keyboard shortcut on one sheet: press ⌘/.',
+      'Pinned tabs are back on both, above a line, and they sync.',
+    ],
+  },
+  {
+    date: 'December 14',
+    items: ['Menus, panels and lists open and close at once, with no waiting on animations.'],
+  },
+  {
+    date: 'December 13',
+    items: ['Bookmarks that sync between Mac and iPhone.', 'Settings and History redrawn on Mac, to match the iPhone.'],
+  },
+];
+---
+
+<Text title="What’s new · Semperine" description="What changed in Semperine for Mac and iPhone, newest first." path="/changes">
+  <h1>What’s new</h1>
+  <p class="lede">Semperine changes most days. Here is what changed lately, newest first.</p>
+  {
+    changes.map((day) => (
+      <>
+        <h2>{day.date}</h2>
+        <ul>
+          {day.items.map((item) => (
+            <li>{item}</li>
+          ))}
+        </ul>
+      </>
+    ))
+  }
+</Text>

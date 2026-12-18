@@ -46,17 +46,17 @@ const rows = [
 
 <Base title={title} description={description} path="/download">
       <section class="closing wrap download-head" aria-labelledby="download-title">
-        <img class="orb" src="/orb.webp" alt="" width="72" height="72" />
+        <img class="orb" src="/orb.webp" alt="" width="64" height="64" />
         <h1 id="download-title">Download Semperine.</h1>
-        <p>Free, with no account, no AI and no tracking.</p>
+        <p>Free, with no account, no AI and no tracking. Both apps are in public beta.</p>
       </section>
 
       <section class="wrap" aria-label="Downloads">
-        <ul class="rows downloads">
+        <ul class="downloads">
           {
             rows.map((row) => (
               <li>
-                <div class="icon-badge">
+                <div class="chip">
                   <Fragment set:html={svg(row.icon)} />
                 </div>
                 <div class="row-text">
@@ -64,12 +64,12 @@ const rows = [
                   <p>{row.text}</p>
                 </div>
                 {row.href ? (
-                  <a class="get" href={row.href} rel="noopener">
+                  <a class="button small" href={row.href} rel="noopener">
                     <Fragment set:html={svg(row.actionIcon)} />
                     {row.action}
                   </a>
                 ) : (
-                  <span class="get soon">Not yet</span>
+                  <span class="button small soon">Not yet</span>
                 )}
               </li>
             ))

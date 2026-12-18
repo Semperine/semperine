@@ -19,6 +19,7 @@ public struct TabFolderView: View {
     var isDropTarget: Bool = false
 
     @State private var isHovering: Bool = false
+    @State private var isMenuHovering: Bool = false
     @State private var draftName: String = ""
     @FocusState private var nameFieldFocused: Bool
 
@@ -28,6 +29,17 @@ public struct TabFolderView: View {
     @Environment(TabsController.self) private var tabs
     private var isOpen: Bool { tabs.isOpen(folder: item.id) }
     private var isRenaming: Bool { renameState.itemID == item.id }
+
+    /// Where the menu button can be found: always on the Mac, with the row's hover elsewhere.
+    private var menuZoneActive: Bool {
+        #if os(macOS)
+        !isRenaming
+        #else
+        isHovering && !isRenaming
+        #endif
+    }
+    /// On its spot only, on the Mac and with an iPad's pointer alike.
+    private var showsMenu: Bool { isMenuHovering }
 
     public init(
         item: Item,
@@ -39,13 +51,6 @@ public struct TabFolderView: View {
         self.isDropTarget = isDropTarget
     }
 
-    /// Opening or closing a folder. On the phone, snappy with a touch of bounce, like the
-    /// rest of its chrome; the Mac keeps its own.
-    #if os(iOS)
-    private static let fold = Animation.spring(response: 0.26, dampingFraction: 0.92)
-    #else
-    private static let fold = NookDesign.Motion.spring
-    #endif
 
     private var flushOnPhone: Bool {
         #if os(iOS)
@@ -57,9 +62,8 @@ public struct TabFolderView: View {
 
     public var body: some View {
         Button(action: {
-            withAnimation(Self.fold) {
-                tabs.toggleFolder(item.id)
-            }
+            // Quick but smooth, on both apps (`Motion.fold`).
+            withAnimation(NookDesign.Motion.fold) { tabs.toggleFolder(item.id) }
         }) {
             HStack(spacing: NookDesign.Spacing.md) {
                 Image(systemName: "chevron.right")
@@ -68,7 +72,6 @@ public struct TabFolderView: View {
                     // The chevron takes a favicon's place, so folder names line up with tab titles.
                     .frame(width: NookDesign.Size.favicon, height: NookDesign.Size.favicon)
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .animation(NookDesign.Motion.standard, value: isOpen)
 
                 // A live folder keeps its source's symbol; an ordinary one needs no icon.
                 if let liveSymbol {
@@ -101,19 +104,32 @@ public struct TabFolderView: View {
 
                 Spacer(minLength: NookDesign.Spacing.xs)
 
-                if !isHovering {
+                // The count rests where the menu button is; the button shows only while the
+                // pointer is on that spot, not anywhere on the row, as a tab's close button
+                // (owner, 2026-12-14). On the phone (an iPad pointer) it comes with the row's hover.
+                ZStack(alignment: .trailing) {
                     Text("\(tabs.children(of: .folder(itemID: item.id)).count)")
                         .font(NookDesign.Font.caption)
                         .foregroundStyle(.tertiary)
-                }
+                        .opacity(showsMenu ? 0 : 1)
 
-                if isHovering && !isRenaming {
-                    Menu {
-                        folderMenu
-                    } label: {
-                        Image(systemName: "ellipsis.circle.fill")
+                    if menuZoneActive {
+                        Menu {
+                            folderMenu
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                        // The row's full height at its right end, as a tab's close button.
+                        .buttonStyle(NookIconButtonStyle(size: NookDesign.Tab.height, radius: NookDesign.Tab.radius))
+                        .opacity(showsMenu ? 1 : 0)
+                        .contentShape(Rectangle())
+                        .padding(.trailing, -NookDesign.Spacing.rowPadding)
+                        .onHoverTracking { hovering in
+                            var instant = Transaction()
+                            instant.disablesAnimations = true
+                            withTransaction(instant) { isMenuHovering = hovering }
+                        }
                     }
-                    .buttonStyle(NookIconButtonStyle(size: NookDesign.Size.rowButton, radius: NookDesign.Radius.sm))
                 }
             }
             // On the phone the folder sits flush with the list's edge, as an unselected tab
@@ -127,8 +143,12 @@ public struct TabFolderView: View {
         .buttonStyle(NookTabButtonStyle())
         .padding(.vertical, NookDesign.Tab.verticalInset)
         .onHoverTracking { hovering in
-            withAnimation(NookDesign.Motion.hover(hovering)) {
+            // Instant both ways (owner, 2026-12-14).
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
                 isHovering = hovering
+                if !hovering { isMenuHovering = false }
             }
         }
         .contextMenu {

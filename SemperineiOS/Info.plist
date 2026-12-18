@@ -22,26 +22,27 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID unlocks your private tabs.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Websites you allow can see where this iPhone is, for example for maps.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Websites you allow can use your camera, for example for video calls or to take a photo to upload.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>The microphone is used when you dictate an address or a search.</string>
+	<string>The microphone is used when you dictate a search, and by websites you allow, for example for calls.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Pictures you choose to save from a website are added to your photos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>What you dictate is turned into text on this iPhone and is not sent anywhere.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>NSUserActivityTypeBrowsingWeb</string>
 	</array>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Face ID unlocks your private tabs.</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
-		<true/>
-	</dict>
-	<key>UIApplicationSceneManifest</key>
-	<dict>
-		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
-	</dict>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Allo-Regular.otf</string>
@@ -49,8 +50,14 @@
 		<string>Allo-SemiBold.otf</string>
 		<string>Allo-Bold.otf</string>
 	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UIFileSharingEnabled</key>

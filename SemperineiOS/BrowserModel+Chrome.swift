@@ -17,6 +17,8 @@ enum ChromeSheet: String, Identifiable {
     case settings
     /// The open tabs as a list: the way to every tab on the phone.
     case list
+    /// The pages visited, by day, from This Page's header.
+    case history
 
     var id: String { rawValue }
 }

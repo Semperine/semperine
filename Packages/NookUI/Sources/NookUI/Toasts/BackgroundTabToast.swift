@@ -23,19 +23,19 @@ public struct BackgroundTabToast: View {
     }
 
     public var body: some View {
-        ToastView {
+        ToastView(announcement: (count == 1 ? "Opened in background: \(title.prefix(40))" : "\(count) tabs opened in background")) {
             HStack(spacing: NookDesign.Spacing.md) {
                 ItemFavicon(item: item, session: nil)
                     .frame(width: NookDesign.Size.favicon, height: NookDesign.Size.favicon)
                 VStack(alignment: .leading, spacing: 0) {
                     if count == 1 {
                         Text(title.prefix(40))
-                            .font(NookDesign.Font.secondary)
+                            .font(NookDesign.Font.allo(14, weight: .medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                     }
                     Text(count == 1 ? "Opened in background" : "\(count) tabs opened in background")
-                        .font(NookDesign.Font.secondary)
+                        .font(NookDesign.Font.allo(14, weight: .medium))
                         .foregroundStyle(count == 1 ? .secondary : .primary)
                 }
             }

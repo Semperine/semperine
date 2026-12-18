@@ -22,15 +22,9 @@ struct SidebarMenuHoverDownloads: View {
         VStack(spacing: NookDesign.Spacing.rowGap) {
             ForEach(Array(downloads.enumerated()), id: \.element.id) { index, download in
                 let shown = index < itemsVisible.count && itemsVisible[index]
+                // All at once, no rise or stagger (owner, 2026-12-14: nothing waits to show).
                 SidebarMenuHoverDownloadItem(download: download)
-                    .offset(y: shown ? 0 : 16)
                     .opacity(shown ? 1 : 0)
-                    .blur(radius: shown ? 0 : 4)
-                    .animation(
-                        .interpolatingSpring(Spring(response: 0.32, dampingRatio: 0.86))
-                            .delay(Double(downloads.count - index) * 0.04),
-                        value: shown
-                    )
             }
         }
         // Arc's recent downloads: rows straight on the sidebar, no card, rising in one by one.
@@ -63,27 +57,11 @@ struct SidebarMenuHoverDownloads: View {
     }
 
     func show() {
-        for index in 0 ..< itemsVisible.count {
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + Double(itemsVisible.count - index) * 0.01
-            ) {
-                if index < itemsVisible.count {
-                    itemsVisible[index] = true
-                }
-            }
-        }
+        itemsVisible = Array(repeating: true, count: itemsVisible.count)
     }
 
     func hide() {
-        for index in 0 ..< itemsVisible.count {
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + Double(index) * 0.01
-            ) {
-                if index < itemsVisible.count {
-                    itemsVisible[index] = false
-                }
-            }
-        }
+        itemsVisible = Array(repeating: false, count: itemsVisible.count)
     }
 }
 
@@ -138,7 +116,6 @@ struct SidebarMenuHoverDownloadItem: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(download.displayName)
                     .id(download.displayName)
-                    .transition(.blurReplace)
                     .font(NookDesign.Font.title)
                     .fontWeight(.medium)
                     .foregroundStyle(.primary)

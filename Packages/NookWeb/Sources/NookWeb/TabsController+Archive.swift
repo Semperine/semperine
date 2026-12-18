@@ -56,10 +56,15 @@ extension TabsController {
         return tree.orderedSpaces.first { !$0.isAgent }?.id
     }
 
-    /// Moves top-level tabs idle past Settings > General > Archive tabs after into the Archive.
-    /// Runs at launch, on activation and on window attach; no timer.
+    /// Moves top-level tabs idle past the phone's Tidy Old Tabs (Safari's Close Tabs) into the
+    /// Archive. Runs at launch, on activation and on window attach; no timer. Never on the Mac
+    /// (owner, 2026-12-12: Arc's auto-archive is cut there), whatever an older build stored.
     public func archiveIdleTabs(now: Date = Date()) {
+        #if os(macOS)
+        let hours = 0
+        #else
         let hours = settings.archiveAfter
+        #endif
         guard hours > 0, !isReadOnly else { return }
         let before = device.lastActive
         let shielded = archiveProtectedIDs()

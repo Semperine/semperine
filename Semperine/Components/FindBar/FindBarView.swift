@@ -11,6 +11,7 @@ import NookDesign
 import NookUI
 
 struct FindBarView: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     @ObservedObject var findManager: FindManager
     @FocusState private var isTextFieldFocused: Bool
 
@@ -18,6 +19,14 @@ struct FindBarView: View {
     @State private var isUpButtonHovered = false
     @State private var isDownButtonHovered = false
     @State private var isCloseButtonHovered = false
+
+    /// The match count in words, for VoiceOver.
+    private var findCountDescription: String {
+        if findManager.matchCount > 0 {
+            return "Match \(findManager.currentMatchIndex) of \(findManager.matchCount)"
+        }
+        return findManager.searchText.isEmpty ? "" : "No matches"
+    }
 
     var body: some View {
         // Transparent background for tap-outside-to-dismiss
@@ -34,12 +43,12 @@ struct FindBarView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
                                 .foregroundColor(.secondary)
-                                .font(NookDesign.Font.body)
+                                .font(.system(size: 15, weight: .medium))
 
                             TextField("Find in page", text: $findManager.searchText)
                                 .textFieldStyle(.plain)
-                                .font(NookDesign.Font.body)
-                                .frame(width: 160)
+                                .font(NookDesign.Tab.font)
+                                .frame(width: 180)
                                 .focused($isTextFieldFocused)
                                 .onSubmit {
                                     findManager.findNext()
@@ -62,34 +71,40 @@ struct FindBarView: View {
                         Group {
                             if findManager.matchCount > 0 {
                                 Text("\(findManager.currentMatchIndex) of \(findManager.matchCount)")
-                                    .font(NookDesign.Font.caption)
+                                    .font(NookDesign.Font.allo(13, weight: .medium).monospacedDigit())
                                     .foregroundColor(.secondary)
                             } else if !findManager.searchText.isEmpty {
                                 Text("0/0")
-                                    .font(NookDesign.Font.caption)
+                                    .font(NookDesign.Font.allo(13, weight: .medium).monospacedDigit())
                                     .foregroundColor(.secondary)
                             } else {
                                 // Placeholder to maintain width when empty
                                 Text("0/0")
-                                    .font(NookDesign.Font.caption)
+                                    .font(NookDesign.Font.allo(13, weight: .medium).monospacedDigit())
                                     .foregroundColor(.clear)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .frame(minWidth: 40)
-
-                        Divider()
-                            .frame(height: 16)
+                        .accessibilityLabel(findCountDescription)
+                        // The count changes as the field is typed in and the matches are stepped
+                        // through, with the focus in the field: VoiceOver is told each new count.
+                        .onChange(of: findCountDescription) { _, text in
+                            guard !findManager.searchText.isEmpty else { return }
+                            AccessibilityNotification.Announcement(text).post()
+                        }
 
                         // Navigation buttons - with hover reactivity
-                        HStack(spacing: 2) {
+                        HStack(spacing: 6) {
                             Button(action: {
                                 findManager.findPrevious()
                             }) {
                                 Image(systemName: "chevron.up")
-                                    .font(NookDesign.Font.caption)
-                                    .frame(width: 22, height: 22)
-                                    .background(isUpButtonHovered ? Color.secondary.opacity(0.2) : Color.clear)
-                                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.xs))
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(isUpButtonHovered ? .primary : .secondary)
+                                    .frame(width: 28, height: 28)
+                                    .background(NookDesign.Surface.fillPressed(private: isPrivate), in: Circle())
+                                    .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Previous Match")
@@ -105,10 +120,11 @@ struct FindBarView: View {
                                 findManager.findNext()
                             }) {
                                 Image(systemName: "chevron.down")
-                                    .font(NookDesign.Font.caption)
-                                    .frame(width: 22, height: 22)
-                                    .background(isDownButtonHovered ? Color.secondary.opacity(0.2) : Color.clear)
-                                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.xs))
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(isDownButtonHovered ? .primary : .secondary)
+                                    .frame(width: 28, height: 28)
+                                    .background(NookDesign.Surface.fillPressed(private: isPrivate), in: Circle())
+                                    .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Next Match")
@@ -121,18 +137,16 @@ struct FindBarView: View {
                             }
                         }
 
-                        Divider()
-                            .frame(height: 16)
-
                         // Close button - with hover reactivity
                         Button(action: {
                             findManager.hideFindBar()
                         }) {
                             Image(systemName: "xmark")
-                                .font(NookDesign.Font.caption)
-                                .frame(width: 22, height: 22)
-                                .background(isCloseButtonHovered ? Color.secondary.opacity(0.2) : Color.clear)
-                                .clipShape(NookDesign.Radius.shape(NookDesign.Radius.xs))
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(isCloseButtonHovered ? .primary : .secondary)
+                                .frame(width: 28, height: 28)
+                                .background(NookDesign.Surface.fillPressed(private: isPrivate), in: Circle())
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Close Find")
@@ -143,9 +157,11 @@ struct FindBarView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.xl))
+                    // A pill as tall as the phone's fields, with round buttons as This Page's.
+                    .padding(.leading, 16)
+                    .padding(.trailing, 9)
+                    .frame(height: 46)
+                    .nookFloatingSurface(in: NookDesign.Radius.shape(23))
                     .padding(.trailing, 16)
                 }
                 .padding(.top, 12)
@@ -165,7 +181,6 @@ struct FindBarView: View {
         // Hidden, it is out of the Tab order and VoiceOver's reach too, not only out of sight.
         .disabled(!findManager.isFindBarVisible)
         .accessibilityHidden(!findManager.isFindBarVisible)
-        .animation(NookDesign.Motion.standard, value: findManager.isFindBarVisible)
         // Focus management
         .onChange(of: findManager.isFindBarVisible) { _, isVisible in
             if isVisible {

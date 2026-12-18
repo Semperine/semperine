@@ -74,7 +74,7 @@ public struct TabTree: Codable, Equatable, Sendable {
 
     public func scope(of id: UUID) -> Scope {
         switch section(of: id) {
-        case .favorites, .pinned: return .synced
+        case .favorites, .pinned, .bookmarks: return .synced
         case .tabs, .folder, nil: return .device
         }
     }

@@ -13,16 +13,18 @@ struct HelloStage: View {
 
     var body: some View {
         VStack(spacing: 24){
-            Text("Say Hi to Semperine")
-                .font(NookDesign.Font.allo(22, weight: .semibold))
-                .foregroundStyle(.white)
+            Text("This is Semperine")
+                .font(NookDesign.Font.display)
+                .foregroundStyle(.primary)
             Image("semperine-logo")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 128 ,height: 128)
-            Text("A calm, fast browser for your Mac.")
-                .font(NookDesign.Font.allo(14, weight: .semibold))
-                .foregroundStyle(.white)
+            Text("A web browser with no AI in it. It blocks ads and trackers, and what you do stays yours.")
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 340)
+                .font(NookDesign.Font.allo(15, weight: .medium))
+                .foregroundStyle(.secondary)
         }
     }
 }

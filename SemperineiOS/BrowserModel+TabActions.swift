@@ -3,9 +3,9 @@
 //  BrowserModel+TabActions.swift
 //  NookiOS
 //
-//  The app-side work the shared rows and menus trigger. Split view and extra
-//  windows do not exist on the phone, so those members are inert and
-//  `supportsMultipleWindows` hides the menu items that would reach them.
+//  The app-side work the shared rows and menus trigger. Extra windows do not
+//  exist on the phone, so `supportsMultipleWindows` hides the menu items that
+//  would reach them.
 //
 
 import SwiftUI
@@ -15,12 +15,6 @@ import NookWeb
 
 extension BrowserModel: TabActions {
     var supportsMultipleWindows: Bool { false }
-
-    func enterSplit(with itemID: UUID, placeOnRight: Bool, in window: BrowserWindowState) {
-        // No split view on iOS. The menu item that would call this is hidden.
-    }
-
-    func separateSplit(in window: BrowserWindowState) {}
 
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void) {
         present(.editPinnedURL(url: url, title: title, onSave: onSave))
@@ -63,7 +57,8 @@ extension BrowserModel: TabActions {
     /// com.apple.developer.web-browser entitlement that is what offers Add to Home Screen.
     func sharePage(_ session: PageSession) {
         var items: [Any] = [session.addressForSharing]
-        if let webView = session.webView { items.append(webView) }
+        // The web view gives Add to Home Screen; its print formatter gives Print, as in Safari.
+        if let webView = session.webView { items.append(contentsOf: [webView, webView.viewPrintFormatter()]) }
         share(items)
     }
 

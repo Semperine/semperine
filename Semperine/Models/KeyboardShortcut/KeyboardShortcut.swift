@@ -48,6 +48,7 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
     case newTab = "new_tab"
     case closeTab = "close_tab"
     case undoCloseTab = "undo_close_tab"
+    case closeOtherTabs = "close_other_tabs"           // Cmd+Option+W, Safari's
     case nextTab = "next_tab"
     case previousTab = "previous_tab"
     case goToTab1 = "go_to_tab_1"
@@ -84,10 +85,13 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
     // Tools & Features
     case openCommandPalette = "open_command_palette"
     case openDevTools = "open_dev_tools"
+    case showUra = "show_ura"                          // Cmd+Shift+U, Ura built in
     case openDevPanel = "open_dev_panel"
     case pickElement = "pick_element"
     case viewDownloads = "view_downloads"
     case viewHistory = "view_history"
+    case bookmarkPage = "bookmark_page"
+    case showBookmarks = "show_bookmarks"
     case expandAllFolders = "expand_all_folders"
 
     // Missing actions that exist in NookCommands but not here
@@ -121,6 +125,11 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
         .toggleAIAssistant, .organizeTabs, .nextSpace, .previousSpace,
         .goToSpace1, .goToSpace2, .goToSpace3, .goToSpace4, .goToSpace5,
         .goToSpace6, .goToSpace7, .goToSpace8, .goToSpace9,
+        // Cut 2026-12-13 (owner: the extras go): Nook's leftovers, and Pin with the Mac's pinning.
+        // Pin came back with the pinned section (owner, 2026-12-15).
+        .clearCookiesAndRefresh, .duplicateTab, .pickElement, .openDevPanel,
+        // This Page went (owner, 2026-12-15); its tools are at the sidebar's foot.
+        .toggleExtensionLibrary,
     ]
 
     var displayName: String {
@@ -132,6 +141,7 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
         case .newTab: return "New Tab"
         case .closeTab: return "Close Tab"
         case .undoCloseTab: return "Undo Close Tab"
+        case .closeOtherTabs: return "Close Other Tabs"
         case .nextTab: return "Next Tab"
         case .previousTab: return "Previous Tab"
         case .goToTab1: return "Go to Tab 1"
@@ -162,10 +172,13 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
         case .toggleFullScreen: return "Toggle Full Screen"
         case .openCommandPalette: return "Open Command Palette"
         case .openDevTools: return "Developer Tools"
+        case .showUra: return "Ura"
         case .openDevPanel: return "Developer Panel"
         case .pickElement: return "Pick Element"
         case .viewDownloads: return "View Downloads"
         case .viewHistory: return "View History"
+        case .bookmarkPage: return "Bookmark This Page"
+        case .showBookmarks: return "Show Bookmarks"
         case .expandAllFolders: return "Expand All Folders"
         case .focusAddressBar: return "Focus Address Bar"
         case .findInPage: return "Find in Page"
@@ -199,13 +212,13 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
         switch self {
         case .goBack, .goForward, .refresh, .clearCookiesAndRefresh, .stopLoading:
             return .navigation
-        case .newTab, .closeTab, .undoCloseTab, .nextTab, .previousTab, .goToTab1, .goToTab2, .goToTab3, .goToTab4, .goToTab5, .goToTab6, .goToTab7, .goToTab8, .goToLastTab, .duplicateTab, .togglePinTab, .toggleTopBarAddressView:
+        case .newTab, .closeTab, .undoCloseTab, .closeOtherTabs, .nextTab, .previousTab, .goToTab1, .goToTab2, .goToTab3, .goToTab4, .goToTab5, .goToTab6, .goToTab7, .goToTab8, .goToLastTab, .duplicateTab, .togglePinTab, .toggleTopBarAddressView:
             return .tabs
         case .nextSpace, .previousSpace, .goToSpace1, .goToSpace2, .goToSpace3, .goToSpace4, .goToSpace5, .goToSpace6, .goToSpace7, .goToSpace8, .goToSpace9:
             return .spaces
         case .newWindow, .closeWindow, .closeBrowser, .toggleFullScreen:
             return .window
-        case .openCommandPalette, .openDevTools, .openDevPanel, .pickElement, .viewDownloads, .viewHistory, .expandAllFolders:
+        case .openCommandPalette, .openDevTools, .showUra, .openDevPanel, .pickElement, .viewDownloads, .viewHistory, .bookmarkPage, .showBookmarks, .expandAllFolders:
             return .tools
         case .focusAddressBar, .findInPage, .findNext, .findPrevious:
             return .navigation
@@ -226,8 +239,9 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
         case .installExtension, .toggleExtensionLibrary:
             return .tools
         case .customizeSpaceGradient:
-            // Not .spaces: Settings hides that category, and this one still does something.
-            return .window
+            // Spaces have no colours of their own any more (owner, 2026-12-12); .spaces is the
+            // category Settings hides, so a table saved by an older build still decodes.
+            return .spaces
         case .organizeTabs:
             return .tools
         }
@@ -375,7 +389,6 @@ extension KeyboardShortcut {
             KeyboardShortcut(action: .goBack, keyCombination: KeyCombination(key: "[", modifiers: [.command])),
             KeyboardShortcut(action: .goForward, keyCombination: KeyCombination(key: "]", modifiers: [.command])),
             KeyboardShortcut(action: .refresh, keyCombination: KeyCombination(key: "r", modifiers: [.command])),
-            KeyboardShortcut(action: .clearCookiesAndRefresh, keyCombination: KeyCombination(key: "r", modifiers: [.command, .shift, .option])),
 
             // Tab Management
             KeyboardShortcut(action: .newTab, keyCombination: KeyCombination(key: "t", modifiers: [.command])),
@@ -392,16 +405,17 @@ extension KeyboardShortcut {
             KeyboardShortcut(action: .goToTab7, keyCombination: KeyCombination(key: "7", modifiers: [.command])),
             KeyboardShortcut(action: .goToTab8, keyCombination: KeyCombination(key: "8", modifiers: [.command])),
             KeyboardShortcut(action: .goToLastTab, keyCombination: KeyCombination(key: "9", modifiers: [.command])),
-            KeyboardShortcut(action: .duplicateTab, keyCombination: KeyCombination(key: "d", modifiers: [.option])),
             KeyboardShortcut(action: .toggleTopBarAddressView, keyCombination: KeyCombination(key: "t", modifiers: [.command, .option])),
 
             // Window Management
             KeyboardShortcut(action: .newWindow, keyCombination: KeyCombination(key: "n", modifiers: [.command])),
             KeyboardShortcut(action: .closeWindow, keyCombination: KeyCombination(key: "w", modifiers: [.command, .shift])),
+            KeyboardShortcut(action: .closeOtherTabs, keyCombination: KeyCombination(key: "w", modifiers: [.command, .option])),
+            KeyboardShortcut(action: .togglePinTab, keyCombination: KeyCombination(key: "d", modifiers: [.command])),
             KeyboardShortcut(action: .closeBrowser, keyCombination: KeyCombination(key: "q", modifiers: [.command])),
             KeyboardShortcut(action: .toggleFullScreen, keyCombination: KeyCombination(key: "f", modifiers: [.command, .control])),
             KeyboardShortcut(action: .toggleSidebar, keyCombination: KeyCombination(key: "s", modifiers: [.command])),
-            KeyboardShortcut(action: .customizeSpaceGradient, keyCombination: KeyCombination(key: "g", modifiers: [.command, .option])),
+            .unbound(.customizeSpaceGradient),
 
             // Tools & Features
             // Cmd+T and Cmd+L already open the palette. Cmd+Shift+P stays with Picture in Picture,
@@ -409,10 +423,12 @@ extension KeyboardShortcut {
             .unbound(.openCommandPalette),
             KeyboardShortcut(action: .togglePictureInPicture, keyCombination: KeyCombination(key: "p", modifiers: [.command, .shift])),
             KeyboardShortcut(action: .openDevTools, keyCombination: KeyCombination(key: "i", modifiers: [.command, .option])),
-            KeyboardShortcut(action: .openDevPanel, keyCombination: KeyCombination(key: "j", modifiers: [.command, .option])),
-            KeyboardShortcut(action: .pickElement, keyCombination: KeyCombination(key: "x", modifiers: [.command, .shift])),
+            KeyboardShortcut(action: .showUra, keyCombination: KeyCombination(key: "u", modifiers: [.command, .shift])),
             KeyboardShortcut(action: .viewDownloads, keyCombination: KeyCombination(key: "j", modifiers: [.command, .shift])),
             KeyboardShortcut(action: .viewHistory, keyCombination: KeyCombination(key: "y", modifiers: [.command])),
+            // Bookmarks are on B (owner, 2026-12-13): ⌘B shows them (a page that is typing keeps it, for Bold), ⇧⌘B adds the page.
+            KeyboardShortcut(action: .bookmarkPage, keyCombination: KeyCombination(key: "b", modifiers: [.command, .shift])),
+            KeyboardShortcut(action: .showBookmarks, keyCombination: KeyCombination(key: "b", modifiers: [.command])),
             // Cmd+Shift+E belongs to the extension library, as its menu item has always said.
             KeyboardShortcut(action: .toggleExtensionLibrary, keyCombination: KeyCombination(key: "e", modifiers: [.command, .shift])),
             .unbound(.installExtension),
@@ -433,7 +449,6 @@ extension KeyboardShortcut {
             KeyboardShortcut(action: .hardReload, keyCombination: KeyCombination(key: "r", modifiers: [.command, .shift])),
             // Cmd+M minimises the window, as in every Mac app. Safari has no mute shortcut.
             KeyboardShortcut(action: .muteUnmuteAudio, keyCombination: KeyCombination(key: "m", modifiers: [.control])),
-            KeyboardShortcut(action: .togglePinTab, keyCombination: KeyCombination(key: "d", modifiers: [.command])),
             KeyboardShortcut(action: .stopLoading, keyCombination: KeyCombination(key: ".", modifiers: [.command]))
         ]
     }

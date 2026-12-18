@@ -112,7 +112,6 @@ struct AddressField: View {
                             .scaledToFit()
                             .frame(width: NookDesign.Size.favicon, height: NookDesign.Size.favicon)
                             .clipShape(NookDesign.Radius.shape(NookDesign.Radius.xs))
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                     if showsFavicon, !idleText.isEmpty {
                         // Two texts, as on the Mac: a narrow bar cuts the path first, then the
@@ -128,22 +127,22 @@ struct AddressField: View {
                         }
                         .font(Self.restingFont)
                         .lineLimit(1)
-                        .contentTransition(.opacity)
                     } else {
                         Text(idleText.isEmpty ? prompt : idleText)
                             .font(NookDesign.Font.body)
                             .foregroundStyle(idleText.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .contentTransition(.opacity)
                     }
                     if showsFavicon { Spacer(minLength: 0) }
+                    // Translated, or filling its ring while translating.
+                    if showsFavicon, let session, !idleText.isEmpty {
+                        TranslationMark(session: session)
+                    }
                 }
                 .padding(.leading, showsFavicon ? NookDesign.Spacing.xl : idleInset)
                 .padding(.trailing, idleInset)
-                .animation(NookDesign.Motion.quick, value: idleText)
                 .allowsHitTesting(false)
-                .transition(.opacity)
             }
         }
         .onChange(of: isFocused) { _, focused in
@@ -151,7 +150,11 @@ struct AddressField: View {
             text = focused ? (startsEmpty ? "" : session?.url.absoluteString ?? "") : idleText
             guard focused else { return selection = nil }
             // The field lays the new text out first; a selection set in the same pass is dropped.
+            // Keys typed before it lands win: selecting then would cover the address and the
+            // typing with a range measured on the address alone (seen in the simulator, 2026-12-13).
+            let address = text
             DispatchQueue.main.async {
+                guard isFocused, text == address else { return }
                 selection = TextSelection(range: text.startIndex..<text.endIndex)
             }
         }

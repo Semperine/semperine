@@ -20,18 +20,17 @@ public struct SyncOfferToast: View {
     }
 
     public var body: some View {
-        ToastView {
+        ToastView(announcement: "Sync favorites and pinned tabs with iCloud?") {
             HStack(spacing: NookDesign.Spacing.md) {
                 Image(systemName: "icloud")
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
                 Text("Sync favorites and pinned tabs with iCloud?")
-                    .font(NookDesign.Font.body)
-                Button("Turn On", action: onTurnOn)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    .font(NookDesign.Font.allo(14, weight: .medium))
                 Button("Not Now", action: onDismiss)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(SettingsPillButtonStyle())
+                Button("Turn On", action: onTurnOn)
+                    .buttonStyle(SettingsPillButtonStyle(prominent: true))
             }
         }
     }

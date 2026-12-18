@@ -16,8 +16,6 @@ public enum TabMenuContext {
     case sidebar
     /// A favorites tile.
     case favorite
-    /// One half of the split row.
-    case split
 }
 
 /// The one context menu every sidebar tab row and favorites tile uses.
@@ -44,15 +42,6 @@ public struct TabContextMenu: View {
         } else if let item = tabs.item(itemID) {
             let section = tabs.section(of: itemID)
             Group {
-                if let windowState, let split = windowState.split,
-                   split.leftItemID == itemID || split.rightItemID == itemID {
-                    Button {
-                        actions?.separateSplit(in: windowState)
-                    } label: {
-                        Label("Separate Tabs", systemImage: "rectangle.split.2x1.slash")
-                    }
-                    Divider()
-                }
                 if !hidesPlacement {
                     placementSection(item, section: section)
                     Divider()
@@ -82,7 +71,7 @@ public struct TabContextMenu: View {
             } label: {
                 Label("Unpin \(n) Tabs", systemImage: "pin.slash")
             }
-        } else if let spaceID {
+        } else if let spaceID, Self.allowsPinning {
             Button {
                 windowState.multiSelection.clear()
                 tabs.pin(unpinned, to: .pinned(spaceID: spaceID))
@@ -104,15 +93,6 @@ public struct TabContextMenu: View {
             } label: {
                 Label("Move \(n) Tabs to Space", systemImage: "arrow.right.square")
             }
-        }
-
-        Button {
-            if let folder = tabs.createFolder(title: "New Folder", holding: group) {
-                windowState.multiSelection.clear()
-                SidebarRenameState.shared.itemID = folder
-            }
-        } label: {
-            Label("New Folder with \(n) Tabs", systemImage: "folder.badge.plus")
         }
 
         Button {
@@ -139,6 +119,9 @@ public struct TabContextMenu: View {
 
     /// A private tab on the phone has nowhere to go: no pins, favorites, folders or other
     /// spaces there, so Pin, Add to Favorites, the folder items and Move to Space are left out.
+    /// Both apps pin again (owner, 2026-12-15: pinned tabs above the line, synced).
+    static var allowsPinning: Bool { true }
+
     private var hidesPlacement: Bool {
         #if os(iOS)
         return tabs.isPrivateItem(itemID)
@@ -151,7 +134,7 @@ public struct TabContextMenu: View {
 
     @ViewBuilder
     private func placementSection(_ item: Item, section: Parent?) -> some View {
-        if case .tabs = section, let spaceID {
+        if case .tabs = section, let spaceID, Self.allowsPinning {
             Button {
                 tabs.pin(itemID, to: .pinned(spaceID: spaceID))
             } label: {
@@ -173,22 +156,25 @@ public struct TabContextMenu: View {
             } label: {
                 Label("Remove from Favorites", systemImage: "star.slash")
             }
-        } else if let spaceID = tabs.spaceID(of: itemID) {
+        }
+        // Neither app shows favorites (owner, 2026-12-13 on the Mac, 2026-12-15 on the phone),
+        // so neither adds one; any still synced can be taken out above.
+
+        // A bookmark of the page it shows; the tab stays where it is.
+        if let windowState, let url = tabs.currentURL(for: item) ?? item.url {
+            let marked = tabs.bookmark(for: url, in: windowState) != nil
             Button {
-                tabs.pin(itemID, to: .favorites(spaceID: spaceID))
+                tabs.addBookmark(url: url, title: tabs.title(for: item), in: windowState)
             } label: {
-                Label("Add to Favorites", systemImage: "star")
+                Label(marked ? "Bookmarked" : "Add to Bookmarks", systemImage: marked ? "bookmark.fill" : "bookmark")
             }
+            .disabled(marked)
         }
 
-        if context != .favorite, let spaceID {
-            addToFolderMenu(item, spaceID: spaceID)
-
-            Button {
-                tabs.createFolderForRename(in: item.parent, after: itemID)
-            } label: {
-                Label("New Folder", systemImage: "folder.badge.plus")
-            }
+        // No folders among the tabs (owner, 2026-12-17): they are made and kept in the
+        // bookmarks, so a tab goes into one of those instead.
+        if context != .favorite, let windowState, !windowState.isIncognito, item.url != nil {
+            bookmarkFolderMenu(windowState)
         }
 
         if context != .favorite {
@@ -196,21 +182,26 @@ public struct TabContextMenu: View {
         }
     }
 
+    /// Moves the tab into one of the bookmarks' folders, its page ending, as Move to Bookmarks.
     @ViewBuilder
-    private func addToFolderMenu(_ item: Item, spaceID: UUID) -> some View {
-        let folders = tabs.folders(inSpace: spaceID)
+    private func bookmarkFolderMenu(_ windowState: BrowserWindowState) -> some View {
+        let folders = tabs.bookmarkFolders(in: windowState)
         if !folders.isEmpty {
             Menu {
                 ForEach(folders, id: \.item.id) { folder in
                     Button {
-                        tabs.move(itemID, to: .folder(itemID: folder.item.id), after: tabs.children(of: .folder(itemID: folder.item.id)).last?.id)
+                        tabs.moveToBookmarks([itemID], in: windowState, parent: .folder(itemID: folder.item.id))
                     } label: {
-                        Label(String(repeating: "   ", count: folder.depth) + folder.item.displayTitle, systemImage: "folder.fill")
+                        Label {
+                            Text(String(repeating: "   ", count: folder.depth) + folder.item.displayTitle)
+                        } icon: {
+                            Image(systemName: "folder.fill")
+                                .foregroundStyle(FolderTint(folder.item)?.color ?? .secondary)
+                        }
                     }
-                    .disabled(item.parent == .folder(itemID: folder.item.id))
                 }
             } label: {
-                Label("Add to Folder", systemImage: "folder.badge.plus")
+                Label("Move to Bookmarks Folder", systemImage: "folder")
             }
         }
     }
@@ -288,25 +279,6 @@ public struct TabContextMenu: View {
             }
         }
 
-        if actions?.supportsMultipleWindows == true,
-           context != .split, let windowState, let selected = tabs.selectedItemID(in: windowState), selected != itemID {
-            Menu {
-                Button {
-                    actions?.enterSplit(with: itemID, placeOnRight: true, in: windowState)
-                } label: {
-                    Label("Right", systemImage: "rectangle.righthalf.filled")
-                }
-
-                Button {
-                    actions?.enterSplit(with: itemID, placeOnRight: false, in: windowState)
-                } label: {
-                    Label("Left", systemImage: "rectangle.lefthalf.filled")
-                }
-            } label: {
-                Label("Open in Split View", systemImage: "rectangle.split.2x1")
-            }
-        }
-
         if tabs.isSynced(itemID) {
             if tabs.hasLeftHome(itemID) {
                 Button {
@@ -377,12 +349,18 @@ public struct TabContextMenu: View {
     @ViewBuilder
     private func closeSection(_ item: Item, section: Parent?) -> some View {
         Button(role: .destructive) {
+            #if os(iOS)
+            tabs.closeEverywhereAsking(itemID)
+            #else
             tabs.closeAsking(itemID)
+            #endif
         } label: {
             Label("Close Tab", systemImage: "xmark")
         }
         .keyboardShortcut("w", modifiers: .command)
 
+        // On the phone Close Tab already removes a pinned tab.
+        #if !os(iOS)
         if case .pinned = section {
             Button(role: .destructive) {
                 tabs.remove(itemID)
@@ -390,6 +368,7 @@ public struct TabContextMenu: View {
                 Label("Remove", systemImage: "trash")
             }
         }
+        #endif
 
         // Close others / below apply to the tabs section, where closing removes items. Each
         // closed tab takes its trail with it; this tab's own children stay.

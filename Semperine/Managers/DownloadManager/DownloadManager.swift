@@ -425,7 +425,7 @@ public class DownloadManager: NSObject {
         NSWorkspace.shared.recycle([file]) { [weak self] _, error in
             guard error == nil else { return }
             Task { @MainActor in
-                withAnimation(NookDesign.Motion.standard) { self?.removeDownload(download.id) }
+                self?.removeDownload(download.id)
             }
         }
     }
@@ -603,7 +603,7 @@ public class DownloadManager: NSObject {
     /// The file was named before it was written; once it is complete, offer the undo.
     private func announceTidy(_ download: Download) {
         guard download.renamedFrom != nil else { return }
-        withAnimation(.smooth(duration: 0.45)) { lastTidied = download }
+        lastTidied = download
     }
 
     /// Puts the file back under the name it downloaded with.
@@ -612,10 +612,8 @@ public class DownloadManager: NSObject {
         guard download.state == .completed, let original = download.renamedFrom, let current = download.destinationURL else { return }
         let target = Self.uniqueDestination(for: original, in: current.deletingLastPathComponent())
         guard (try? FileManager.default.moveItem(at: current, to: target)) != nil else { return }
-        withAnimation(.smooth(duration: 0.45)) {
-            download.destinationURL = target
-            download.renamedFrom = nil
-        }
+        download.destinationURL = target
+        download.renamedFrom = nil
         Self.announceFinished(target)
         persist()
     }
@@ -825,12 +823,6 @@ private class DownloadDelegate: NSObject, WKDownloadDelegate {
         startProgressObservation()
     }
 
-    /// Same host, or one a subdomain of the other, as the cookie selection that made the request.
-    private static func sameSite(_ lhs: String?, _ rhs: String?) -> Bool {
-        guard let lhs = lhs?.lowercased(), let rhs = rhs?.lowercased() else { return false }
-        return lhs == rhs || lhs.hasSuffix("." + rhs) || rhs.hasSuffix("." + lhs)
-    }
-
     private func startProgressObservation() {
         stopProgressObservation()
         let progress = wkDownload.progress
@@ -899,19 +891,5 @@ private class DownloadDelegate: NSObject, WKDownloadDelegate {
         #if DEBUG
         #endif
         downloadManager?.updateDownloadState(download.id, state: .failed, error: error)
-    }
-
-    /// Save Image adds the site's cookies to its request by hand. This API can only allow or cancel
-    /// a redirect, not strip that header, so a cookie-carrying save that leaves the site is refused.
-    /// The old handler had a selector WebKit never calls, so those cookies followed any redirect.
-    func download(_ wkDownload: WKDownload, willPerformHTTPRedirection _: HTTPURLResponse, newRequest request: URLRequest, decisionHandler: @escaping (WKDownload.RedirectPolicy) -> Void) {
-        let original = wkDownload.originalRequest
-        let carriesCookies = original?.value(forHTTPHeaderField: "Cookie") != nil
-        if download.mediaOnly && carriesCookies && !Self.sameSite(original?.url?.host, request.url?.host) {
-            downloadManager?.updateDownloadState(download.id, state: .cancelled)
-            decisionHandler(.cancel)
-        } else {
-            decisionHandler(.allow)
-        }
     }
 }

@@ -59,7 +59,7 @@ struct DownloadPreviewOverlay: View {
         }
         .ignoresSafeArea()
         .onAppear {
-            withAnimation(.interpolatingSpring(Spring(response: 0.32, dampingRatio: 0.88))) { appeared = true }
+            appeared = true
         }
         .onExitCommand(perform: close)
     }
@@ -83,7 +83,6 @@ struct DownloadPreviewOverlay: View {
                 .truncationMode(.middle)
                 .padding(.leading, NookDesign.Spacing.xs)
                 .id(download.id)
-                .transition(.blurReplace)
             Text(download.startDate.formatted(.relative(presentation: .named, unitsStyle: .wide)))
                 .font(NookDesign.Font.body)
                 .foregroundStyle(.secondary)
@@ -130,7 +129,6 @@ struct DownloadPreviewOverlay: View {
         .buttonStyle(NookIconButtonStyle())
         .padding(.horizontal, NookDesign.Spacing.md)
         .frame(height: headerHeight)
-        .animation(NookDesign.Motion.quick, value: download.id)
     }
 
     private static let previewApp = URL(fileURLWithPath: "/System/Applications/Preview.app")
@@ -162,11 +160,9 @@ struct DownloadPreviewOverlay: View {
     }
 
     private func close() {
-        withAnimation(.interpolatingSpring(Spring(response: 0.25, dampingRatio: 1))) { appeared = false }
-        Task {
-            try? await Task.sleep(for: .milliseconds(180))
-            downloads.previewing = nil
-        }
+        // At once, as it opens (owner, 2026-12-14: nothing waits to show).
+        appeared = false
+        downloads.previewing = nil
     }
 }
 

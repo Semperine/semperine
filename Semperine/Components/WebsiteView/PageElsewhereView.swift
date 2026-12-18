@@ -11,13 +11,14 @@ import SwiftUI
 import NookDesign
 
 struct PageElsewhereView: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let title: String
     let onShowHere: () -> Void
     let onGoToWindow: () -> Void
 
     var body: some View {
         ZStack {
-            Color(nsColor: .windowBackgroundColor)
+            NookDesign.Surface.pageBackground(private: isPrivate)
             VStack(spacing: NookDesign.Spacing.md) {
                 Image(systemName: "macwindow.on.rectangle")
                     .font(NookDesign.Font.display)

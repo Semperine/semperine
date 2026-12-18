@@ -56,34 +56,10 @@ public class BrowserConfiguration {
 
         // Note: webExtensionController will be set by ExtensionManager during initialization
 
-        // MARK: Passkey suppression
-        // Mac only. Pending Apple approval of com.apple.developer.web-browser.public-key-credential,
-        // tell websites we don't support platform authenticators so they won't prompt for passkeys.
-        // TODO: Remove this once the entitlement is granted.
-        // The phone leaves the question to WebKit: with com.apple.developer.web-browser it
-        // offers passkeys for every site, and without it WebKit itself says no.
-        #if os(macOS)
-        let passkeySuppress = WKUserScript(
-            source: """
-            // Nook Passkey Suppression
-            (function() {
-                if (window.PublicKeyCredential) {
-                    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = function() {
-                        return Promise.resolve(false);
-                    };
-                    if (PublicKeyCredential.isConditionalMediationAvailable) {
-                        PublicKeyCredential.isConditionalMediationAvailable = function() {
-                            return Promise.resolve(false);
-                        };
-                    }
-                }
-            })();
-            """,
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: false
-        )
-        config.userContentController.addUserScript(passkeySuppress)
-        #endif
+        // Passkeys: no script hides them. WebKit runs a page's WebAuthn request itself
+        // (ASAuthorizationController, from the UI process). The system allows it for any site
+        // with com.apple.developer.web-browser on the phone and
+        // com.apple.developer.web-browser.public-key-credential on the Mac (granted 2026-12-14).
 
         return config
     }()

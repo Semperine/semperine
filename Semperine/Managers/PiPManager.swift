@@ -24,6 +24,44 @@ final class PiPManager: NSObject {
         super.init()
     }
 
+    /// Feeds play whatever scrolls past. Facebook serves long videos under /reel/ too, so its
+    /// reels are told apart by the page script's portrait check.
+    static func allowsAutomatic(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return true }
+        func on(_ domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
+        if on("instagram.com") || on("tiktok.com") { return false }
+        return !(on("youtube.com") && url.path.lowercased().hasPrefix("/shorts"))
+    }
+
+    /// Picks the video a person is watching: in system PiP, then playing, audible, largest.
+    /// Runs in the page's world.
+    static let pickerScript = """
+    const nookPlaying = v => !v.paused && !v.ended && v.readyState >= 2;
+    // Feed autoplay, shorts and reels: nobody chose to watch these.
+    const nookRefusesAutomatic = v => !nookPlaying(v) || v.muted || v.volume === 0 || v.loop
+        || v.videoHeight > v.videoWidth;
+    function nookPickVideo() {
+        const playing = nookPlaying;
+        const area = v => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+        const found = [...document.querySelectorAll('video')];
+        if (!found.some(playing)) {
+            // Some players keep the video in an open shadow root.
+            const roots = [document];
+            while (roots.length) {
+                for (const el of roots.pop().querySelectorAll('*')) {
+                    if (!el.shadowRoot) continue;
+                    roots.push(el.shadowRoot);
+                    found.push(...el.shadowRoot.querySelectorAll('video'));
+                }
+            }
+        }
+        const score = v => (v.webkitPresentationMode === 'picture-in-picture' ? 8 : 0)
+            + (playing(v) ? 4 : 0) + (!v.muted && v.volume > 0 ? 2 : 0);
+        return found.filter(v => area(v) > 1 || v.webkitPresentationMode === 'picture-in-picture')
+            .sort((a, b) => score(b) - score(a) || area(b) - area(a))[0] || null;
+    }
+    """
+
     // MARK: - Web Video PiP
 
     /// Toggles picture-in-picture for the page's video, deciding from the video's own state.
@@ -60,7 +98,7 @@ final class PiPManager: NSObject {
             ?? "(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture')"
         return """
         (function() {
-            \(SidebarPiPController.pickerScript)
+            \(pickerScript)
             const v = nookPickVideo();
             if (!v || v.disablePictureInPicture || typeof v.webkitSetPresentationMode !== 'function'
                 || !v.webkitSupportsPresentationMode('picture-in-picture')) return false;

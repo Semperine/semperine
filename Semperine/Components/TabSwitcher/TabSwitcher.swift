@@ -49,7 +49,7 @@ enum TabSwitcher {
             guard let window, var state = window.tabSwitcher,
                   TabSwitcherState.shouldPresent(elapsed: ProcessInfo.processInfo.systemUptime - started) else { return }
             state.isPresented = true
-            withAnimation(NookDesign.Motion.quick) { window.tabSwitcher = state }
+            window.tabSwitcher = state
         }
         presentWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + TabSwitcherState.presentDelay, execute: work)
@@ -124,7 +124,6 @@ struct TabSwitcherOverlay: View {
             .padding(NookDesign.Spacing.md)
             .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.xl))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(.opacity.combined(with: .scale(scale: 0.97)))
         }
     }
 

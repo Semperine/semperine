@@ -81,6 +81,18 @@ extension TabTree {
         return change
     }
 
+    /// A folder's colour, or nil for none.
+    @discardableResult
+    public mutating func setTint(_ id: UUID, _ tint: String?, now: Date = Date()) throws -> Change {
+        guard var target = item(id) else { throw TreeError.missingItem }
+        target.tint = tint
+        guard target != items[id] else { return Change() }
+        target.modifiedAt = now
+        var change = Change()
+        record(&change, item: target)
+        return change
+    }
+
     @discardableResult
     public mutating func setURL(_ id: UUID, _ url: URL, now: Date = Date()) throws -> Change {
         guard var target = item(id) else { throw TreeError.missingItem }
@@ -224,7 +236,7 @@ extension TabTree {
         guard orderedSpaces.contains(where: { $0.id != id && !$0.isAgent }) else { throw TreeError.lastSpace }
         var change = Change()
         var closed: [ClosedEntry] = []
-        for section in [Parent.favorites(spaceID: id), .pinned(spaceID: id), .tabs(spaceID: id)] {
+        for section in [Parent.favorites(spaceID: id), .pinned(spaceID: id), .tabs(spaceID: id), .bookmarks(spaceID: id)] {
             for root in children(of: section) {
                 let result = try close(root.id, now: now)
                 change.merge(result.change)
@@ -245,7 +257,7 @@ extension TabTree {
         case .favorites(let spaceID):
             guard space(spaceID) != nil else { throw TreeError.missingSpace }
             if isFolder { throw TreeError.folderInFavorites }
-        case .pinned(let spaceID), .tabs(let spaceID):
+        case .pinned(let spaceID), .tabs(let spaceID), .bookmarks(let spaceID):
             guard space(spaceID) != nil else { throw TreeError.missingSpace }
         case .folder(let folderID):
             guard let host = item(folderID) else { throw TreeError.missingParent }
@@ -312,7 +324,7 @@ extension TabTree {
 
     static func isSynced(_ section: Parent) -> Bool {
         switch section {
-        case .favorites, .pinned: return true
+        case .favorites, .pinned, .bookmarks: return true
         case .tabs, .folder: return false
         }
     }
@@ -370,7 +382,7 @@ extension TabTree {
     private func canPlace(entryRoot root: Item, entryItems: [Item], height: Int, under parent: Parent) -> Bool {
         switch parent {
         case .favorites(let s): return !root.isFolder && space(s) != nil
-        case .pinned(let s), .tabs(let s): return space(s) != nil
+        case .pinned(let s), .tabs(let s), .bookmarks(let s): return space(s) != nil
         case .folder(let f):
             guard accepts(child: root.isFolder, under: f), let chain = folderChain(of: f) else { return false }
             // A closed trail never goes back into pinned (its folder may have moved there).

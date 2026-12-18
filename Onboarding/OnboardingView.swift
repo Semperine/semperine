@@ -20,15 +20,9 @@ struct OnboardingView: View {
 
     var body: some View {
         ZStack {
-            // A fixed dark backdrop: the stages draw white text. The old blur showed glass while
-            // the window was key and plain white once it was not.
-            NookDesign.Surface.onboardingBackdrop
-                .overlay {
-                    Image("noise_texture")
-                        .resizable(resizingMode: .tile)
-                        .opacity(NookDesign.Surface.grainOpacity)
-                        .blendMode(.overlay)
-                }
+            // The app's own ground, as every other surface (owner, 2026-12-13: "make it all feel
+            // really consistent"), in the app's appearance; the orb carries the brand.
+            NookDesign.Surface.ground
                 .ignoresSafeArea()
 
             VStack {
@@ -51,7 +45,6 @@ struct OnboardingView: View {
             .padding(24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.colorScheme, .dark)
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.return) {
@@ -69,12 +62,12 @@ struct OnboardingView: View {
             SafariImportFlow(
                 isLoading: $isLoading,
                 onBack: {
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    withAnimation(.easeInOut(duration: 0.18)) {
                         showSafariImportFlow = false
                     }
                 },
                 onComplete: {
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    withAnimation(.easeInOut(duration: 0.18)) {
                         showSafariImportFlow = false
                         currentStage += 1
                     }
@@ -98,21 +91,21 @@ struct OnboardingView: View {
         }
 
         if currentStage == 1 && selectedBrowser == .safari {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.easeInOut(duration: 0.18)) {
                 showSafariImportFlow = true
             }
         } else if currentStage == 1 {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.easeInOut(duration: 0.18)) {
                 isLoading = true
             }
             performImport {
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.easeInOut(duration: 0.18)) {
                     currentStage += 1
                     isLoading = false
                 }
             }
         } else {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.easeInOut(duration: 0.18)) {
                 currentStage += 1
             }
         }
@@ -135,14 +128,14 @@ struct OnboardingView: View {
     }
 
     private func skipImport() {
-        withAnimation(.easeInOut(duration: 0.25)) {
+        withAnimation(.easeInOut(duration: 0.18)) {
             currentStage = 2
         }
     }
 
     private func goBack() {
         guard currentStage > 0 else { return }
-        withAnimation(.easeInOut(duration: 0.25)) {
+        withAnimation(.easeInOut(duration: 0.18)) {
             currentStage -= 1
         }
     }

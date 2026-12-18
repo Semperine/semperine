@@ -125,15 +125,17 @@ struct NookCommands: Commands {
     }
 
     private func clearHistoryAfterConfirming() {
-        let alert = NSAlert()
-        alert.messageText = "Clear your browsing history?"
-        alert.informativeText = "Every page in History is removed. This cannot be undone."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Clear History")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        browserManager.historyManager.clearAllHistory()
-        browserManager.tabs.clearClosedTabs()
+        let manager = browserManager
+        manager.dialogManager.showDialog(
+            ClearHistoryDialog(
+                onClear: {
+                    manager.historyManager.clearAllHistory()
+                    manager.tabs.clearClosedTabs()
+                    manager.dialogManager.closeDialog()
+                },
+                onCancel: { manager.dialogManager.closeDialog() }
+            )
+        )
     }
 
     var body: some Commands {
@@ -141,11 +143,16 @@ struct NookCommands: Commands {
         Group {
             CommandGroup(replacing: .newItem) {}
             // The stock item only says "Help isn't available". The menu keeps its search field.
-            CommandGroup(replacing: .help) {}
+            CommandGroup(replacing: .help) {
+                Button("Keyboard Shortcuts") {
+                    KeyboardShortcutsSheet.present(browserManager)
+                }
+                .keyboardShortcut("/", modifiers: .command)
+            }
 
             // The Settings scene supplies the standard Settings… item at ⌘,
             CommandGroup(after: .appSettings) {
-                Button("Import from another Browser") {
+                Button("Import from Arc…") {
                     browserManager.dialogManager.showDialog(
                         BrowserImportDialog(
                             onCancel: {
@@ -203,18 +210,13 @@ struct NookCommands: Commands {
                 windowRegistry.activeWindow?.commandPalette?.open()
             }
             .modifier(dynamicShortcut(.newTab))
-            Button(browserManager.pinToggleIsPin == false ? "Unpin Tab" : "Pin Tab") {
-                browserManager.togglePinCurrentTab()
-            }
-            .modifier(dynamicShortcut(.togglePinTab))
-            .disabled(browserManager.pinToggleIsPin == nil)
 
             Button("New Window") {
                 browserManager.createNewWindow()
             }
             .modifier(dynamicShortcut(.newWindow))
             
-            Button("New Incognito Window") {
+            Button("New Private Window") {
                 browserManager.createIncognitoWindow()
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
@@ -232,7 +234,7 @@ struct NookCommands: Commands {
             .modifier(dynamicShortcut(.focusAddressBar))
             .disabled(browserManager.tabs.activeWindowSession == nil)
 
-            Button("Copy Current URL") {
+            Button("Copy Link") {
                 browserManager.copyCurrentURL()
             }
             .modifier(dynamicShortcut(.copyCurrentURL))
@@ -251,6 +253,12 @@ struct NookCommands: Commands {
                 closeWindow()
             }
             .modifier(dynamicShortcut(.closeWindow))
+
+            Button("Close Other Tabs") {
+                if let window = frontBrowserWindow { browserManager.closeOtherTabs(in: window) }
+            }
+            .modifier(dynamicShortcut(.closeOtherTabs))
+            .disabled(frontBrowserWindow?.selectedItemID == nil)
 
             Divider()
 
@@ -395,25 +403,19 @@ struct NookCommands: Commands {
             .modifier(dynamicShortcut(.openDevTools))
             .disabled(browserManager.tabs.activeWindowSession == nil)
 
+            // Ura, built in: what the site is built on and what type it sets.
+            Button("Ura") {
+                browserManager.toggleUra()
+            }
+            .modifier(dynamicShortcut(.showUra))
+            .disabled(browserManager.tabs.activeWindowSession == nil)
+
             Button("View Page Source") {
                 if let window = windowRegistry.activeWindow, let session = browserManager.tabs.controllableSession(in: window) {
                     (browserManager.getWebView(for: session.itemID, in: window.id) as? FocusableWKWebView)?.showPageSource()
                 }
             }
             .disabled(browserManager.tabs.activeWindowSession == nil)
-
-            if nookSettings.developerModeEnabled {
-                Button("Developer Panel") {
-                    browserManager.toggleDevPanel(.console)
-                }
-                .modifier(dynamicShortcut(.openDevPanel))
-
-                Button("Pick Element") {
-                    browserManager.startElementPicker()
-                }
-                .modifier(dynamicShortcut(.pickElement))
-                .disabled(browserManager.tabs.activeWindowSession == nil)
-            }
 
             Divider()
 
@@ -432,6 +434,20 @@ struct NookCommands: Commands {
                     browserManager.showHistory()
                 }
                 .modifier(dynamicShortcut(.viewHistory))
+
+                Divider()
+
+                Button("Bookmark This Page") {
+                    browserManager.toggleBookmarkForCurrentPage()
+                }
+                .modifier(dynamicShortcut(.bookmarkPage))
+                .disabled(frontBrowserWindow == nil || frontBrowserWindow?.isIncognito == true)
+
+                Button("Show Bookmarks") {
+                    browserManager.toggleBookmarks()
+                }
+                .modifier(dynamicShortcut(.showBookmarks))
+                .disabled(frontBrowserWindow == nil || frontBrowserWindow?.isIncognito == true)
 
                 Divider()
 
@@ -464,62 +480,11 @@ struct NookCommands: Commands {
                 Button("Clear History…") {
                     clearHistoryAfterConfirming()
                 }
-            }
 
-            CommandMenu("Privacy") {
-                Menu("Clear Cookies") {
-                    Button("Clear Cookies for Current Site") {
-                        browserManager.clearCurrentPageCookies()
-                    }
-                    .disabled(browserManager.tabs.activeWindowSession?.url.host == nil)
-
-                    Button("Clear Expired Cookies") {
-                        browserManager.clearExpiredCookies()
-                    }
-
-                    Divider()
-
-                    Button("Clear All Cookies") {
-                        browserManager.clearAllCookies()
-                    }
-
-                }
-
-                Menu("Clear Cache") {
-                    Button("Clear Cache for Current Site") {
-                        browserManager.clearCurrentPageCache()
-                    }
-                    .disabled(browserManager.tabs.activeWindowSession?.url.host == nil)
-
-                    Button("Clear Disk Cache") {
-                        browserManager.clearDiskCache()
-                    }
-
-                    Button("Clear Memory Cache") {
-                        browserManager.clearMemoryCache()
-                    }
-
-                    Divider()
-
-                    Button("Clear All Cache") {
-                        browserManager.clearAllCache()
-                    }
-
-                    Divider()
-
-                    Button("Clear Site Storage and Databases") {
-                        browserManager.clearPersonalDataCache()
-                    }
-
-                    Button("Clear Favicon Cache") {
-                        browserManager.clearFaviconCache()
-                    }
-                }
-
-                Divider()
-
-                Button("Clear Browsing History…") {
-                    clearHistoryAfterConfirming()
+                // As in Settings' Data card (owner, 2026-12-15: tidy; the Privacy menu that
+                // held these, a second Clear History and five cookie and cache variants, went).
+                Button("Clear Cache") {
+                    Task { await browserManager.tabs.clearCaches() }
                 }
 
                 // As on the phone: every space's store, sparing the sites in favorites and pinned tabs.
@@ -532,19 +497,12 @@ struct NookCommands: Commands {
             }
 
             CommandMenu("Extensions") {
-                Button("Toggle Extension Library") {
-                    browserManager.toggleExtensionLibrary()
-                }
-                .modifier(dynamicShortcut(.toggleExtensionLibrary))
-
-                Divider()
-
-                Button("Install Extension...") {
+                Button("Install Extension…") {
                     browserManager.showExtensionInstallDialog()
                 }
                 .modifier(dynamicShortcut(.installExtension))
 
-                Button("Manage Extensions...") {
+                Button("Manage Extensions…") {
                     SettingsNavigation.shared.currentSettingsTab = .extensions
                     openSettings()
                 }

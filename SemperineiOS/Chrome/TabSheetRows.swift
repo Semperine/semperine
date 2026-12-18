@@ -33,7 +33,8 @@ struct TabSheetRows: View {
     @State private var dropTarget: UUID?
 
     var body: some View {
-        let rows = tabs.rows(space: spaceID)
+        // Pinned above a rule, then this device's tabs, as the list.
+        let rows = tabs.rows(space: spaceID).filter { $0.section == .pinned || $0.section == .tabs }
         if isLazy {
             LazyVStack(spacing: NookDesign.Spacing.rowGap) { content(rows) }
         } else {

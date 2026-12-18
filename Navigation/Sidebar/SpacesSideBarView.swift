@@ -28,11 +28,6 @@ struct SpacesSideBarView: View {
 
     // Hover states
     @State private var isSidebarHovered: Bool = false
-    @State private var isMenuButtonHovered = false
-    @State private var isDownloadsHovered = false
-    @State private var showDownloadsMenu = false
-    @State private var animateDownloadsMenu: Bool = false
-    @State private var showThemeEditor = false
 
     var body: some View {
         sidebarContent
@@ -50,24 +45,10 @@ struct SpacesSideBarView: View {
             .contextMenu {
                 sidebarContextMenu
             }
-            // Beside the sidebar, low down, so the panel covers the page rather than the tabs.
-            .popover(
-                isPresented: $showThemeEditor,
-                attachmentAnchor: .point(UnitPoint(x: nookSettings.sidebarPosition == .left ? 1 : 0, y: 0.7)),
-                arrowEdge: nookSettings.sidebarPosition == .left ? .trailing : .leading
-            ) {
-                if let space = themeableSpace {
-                    SpaceThemeEditor(space: space)
-                        .environment(tabs)
-                }
+            // The bookmarks panel stands beside this sidebar (`BookmarksOverlay`).
+            .anchorPreference(key: BookmarksAnchorKey.self, value: .bounds) {
+                windowState.isBookmarksVisible ? $0 : nil
             }
-    }
-
-    /// The window's space when it can take a theme: not a private window, not the Agent space.
-    private var themeableSpace: SpaceRecord? {
-        guard !windowState.isIncognito, let spaceID = windowState.spaceID,
-              let space = tabs.space(spaceID), !space.isAgent else { return nil }
-        return space
     }
 
     // MARK: - Main Content
@@ -78,10 +59,8 @@ struct SpacesSideBarView: View {
             if windowState.spaceDraftTheme != nil {
                 SpaceCreationSidebar()
                     .padding(.top, nookSettings.sidebarPosition == .left ? NookDesign.Spacing.sidebarTop : NookDesign.Spacing.sidebarInset)
-                    .transition(.opacity)
             } else {
                 mainSidebarContent
-                    .transition(.opacity)
             }
         }
     }
@@ -115,21 +94,8 @@ struct SpacesSideBarView: View {
                     .zIndex(0)
             }
 
-            // Downloads menu hover overlay
-            if showDownloadsMenu, !browserManager.downloadManager.recentDownloads.isEmpty {
-                downloadsMenuOverlay
-            }
-
-            // Video left playing in another tab, directly above the media controls
-            SidebarPiPView()
-                .environmentObject(browserManager)
-                .environment(windowState)
-
-            // Media controls. Hides itself while the video is showing above it.
-            MediaControlsView()
-                .environmentObject(browserManager)
-                .environment(windowState)
-
+            // No media controls here (owner, 2026-12-16: "dont like this, remove it"); macOS's own
+            // Now Playing and the media keys control a page's sound. `MediaControlsView` stays, unused.
             bottomRow
         }
         // Extra top padding when sidebar is on the left to avoid overlapping native traffic light buttons
@@ -235,13 +201,6 @@ struct SpacesSideBarView: View {
         .padding()
     }
 
-    // MARK: - Downloads Menu
-
-    private var downloadsMenuOverlay: some View {
-        SidebarMenuHoverDownloads(isVisible: animateDownloadsMenu)
-            .onHoverTracking { isDownloadsHovered = $0 }
-    }
-
     // MARK: - Context Menu
 
     private var sidebarContextMenu: some View {
@@ -252,22 +211,15 @@ struct SpacesSideBarView: View {
                 Label("New Tab", systemImage: "plus")
             }
 
-            Button {
-                if let spaceID = windowState.spaceID {
-                    tabs.createFolderForRename(in: .tabs(spaceID: spaceID), after: nil)
-                }
-            } label: {
-                Label("New Folder", systemImage: "folder.badge.plus")
-            }
-
-            if themeableSpace != nil {
-                Divider()
-
+            // What the separator's Clear did: every tab but the window's current one.
+            if let spaceID = windowState.spaceID {
+                let clearable = tabs.tabsToClear(in: spaceID, keeping: [windowState.selectedItemID].compactMap { $0 })
                 Button {
-                    showThemeEditor = true
+                    clearable.forEach(tabs.remove)
                 } label: {
-                    Label("Edit Theme Color…", systemImage: "paintpalette")
+                    Label("Close Other Tabs", systemImage: "xmark")
                 }
+                .disabled(clearable.isEmpty)
             }
 
             Divider()
@@ -289,50 +241,30 @@ struct SpacesSideBarView: View {
 
     // MARK: - Helper Functions
 
-    private func handleMenuTap() {
-        LibraryMotion.present(windowState)
-    }
-
-    private func handleMenuHover(_ isHovered: Bool) {
-        if isHovered {
-            showDownloadsMenu = true
-            animateDownloadsMenu = true
-        } else {
-            hideMenuAfterDelay()
-        }
-    }
-
-    private func hideMenuAfterDelay() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            if !isMenuButtonHovered, !isDownloadsHovered {
-                animateDownloadsMenu = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    showDownloadsMenu = false
-                }
-            }
-        }
-    }
-
     @ViewBuilder
     private func makeSpaceView(for space: SpaceRecord) -> some View {
         VStack(spacing: 0) {
+            // No favorites grid (owner, 2026-12-13: "remove the favorites entirely"). Shared with
+            // You stays at the top, above the tabs' scroll, while links from other apps are open
+            // (owner, 2026-12-17: at the foot "I keep wondering where a link is"); it goes when
+            // the last one closes. Bookmarks are the top row's button. None in a private window.
             if !windowState.isIncognito {
-                ResizableSpaceFavorites(spaceID: space.id)
-                .environmentObject(browserManager)
-                .environment(tabs)
-                .environment(windowState)
-                .environment(windowRegistry)
-                .environment(\.nookSettings, nookSettings)
-                .padding(.horizontal, NookDesign.Spacing.sidebarInset)
-                .padding(.bottom, NookDesign.Spacing.sectionGap)
+                SharedWithYouSection(spaceID: space.id)
+                    .padding(.horizontal, NookDesign.Spacing.sidebarInset)
+                    .environmentObject(browserManager)
+                    .environment(tabs)
+                    .environment(\.tabActions, browserManager)
+                    .environment(windowState)
+                    .environment(windowRegistry)
+                    .environment(commandPalette)
+                    .environment(\.nookSettings, nookSettings)
             }
-
             SpaceView(
                 spaceID: space.id,
                 isActive: windowState.spaceID == space.id,
                 isSidebarHovered: $isSidebarHovered
             )
-            // Pages are separate hosting views and inherit nothing; a split row needs `tabs`.
+            // Pages are separate hosting views and inherit nothing.
             .environmentObject(browserManager)
             .environment(tabs)
             .environment(\.tabActions, browserManager)
@@ -341,7 +273,6 @@ struct SpacesSideBarView: View {
             .environment(commandPalette)
             .environment(\.nookSettings, nookSettings)
             .environmentObject(browserManager.gradientColorManager)
-            .environmentObject(browserManager.splitManager)
             .id(space.id)
             Spacer()
         }
@@ -349,9 +280,10 @@ struct SpacesSideBarView: View {
         .environment(tabs)
     }
 
-    /// Back, forward and reload at the trailing edge, beside the traffic lights. The sidebar is
-    /// shown and hidden from the View menu, its shortcut, or by hovering the window's edge; it
-    /// has no button of its own.
+    /// Back, forward, reload and New Tab, beside the traffic lights (owner, 2026-12-15; Settings
+    /// is the menu and ⌘, only). In full screen there are no traffic lights: the first three sit
+    /// at the left and New Tab, a little larger, at the right. The sidebar is shown and hidden from the View
+    /// menu, its shortcut, or by hovering the window's edge; it has no button of its own.
     private var titleRow: some View {
         // The history buttons drop out of a sidebar dragged too narrow for them.
         ViewThatFits(in: .horizontal) {
@@ -361,48 +293,45 @@ struct SpacesSideBarView: View {
     }
 
     private func titleRow(showsHistory: Bool) -> some View {
-        // No sidebar button: View, Toggle Sidebar (Command-S) and the window's edge show and
-        // hide it (owner, 2026-12-08). The row keeps a button's height when the history drops out.
         HStack(spacing: NookDesign.SidebarChrome.gap) {
-            Spacer(minLength: 0)
+            if !windowState.isFullScreen { Spacer(minLength: 0) }
             if showsHistory, !nookSettings.topBarAddressView {
                 SidebarHistoryButtons()
                     .environmentObject(browserManager)
                     .environment(windowState)
             }
+            if windowState.isFullScreen {
+                Spacer(minLength: 0)
+                bookmarksButton
+                Button("New Tab", systemImage: "plus") { commandPalette.open() }
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: NookDesign.SidebarChrome.icon + 2, weight: .regular))
+                    .buttonStyle(NookIconButtonStyle(size: NookDesign.SidebarChrome.button + 6, dimsUntilHover: true))
+                    .help("New Tab (⌘T)")
+            } else {
+                bookmarksButton
+                Button("New Tab", systemImage: "plus") { commandPalette.open() }
+                    .nookSidebarIconButtons()
+                    .help("New Tab (⌘T)")
+            }
         }
         .frame(minHeight: NookDesign.SidebarChrome.button)
     }
 
-    /// Page controls along the bottom edge: translate, site controls, pinned extensions and
-    /// downloads. The top row keeps only the sidebar button and history, and the address bar
-    /// holds the address and nothing else.
+    /// Bookmarks beside New Tab (owner, 2026-12-17); none in a private window.
+    private var bookmarksButton: some View {
+        SidebarBookmarksButton()
+            .environment(windowState)
+            .environment(tabs)
+    }
+
+    /// Extensions pinned in Settings. Find, Share, Translate and Bookmarks left the foot
+    /// (owner, 2026-12-15): ⌘F, ⇧⌘C, ⌥⌘T, and Bookmarks at the top.
     private var bottomRow: some View {
         HStack(spacing: NookDesign.SidebarChrome.gap) {
-            if let session = browserManager.tabs.selectedSession(in: windowState), session.canTranslate {
-                Button(session.isTranslated ? "Show Original" : "Translate Page", systemImage: "globe") {
-                    session.toggleTranslation()
-                }
-                .nookSidebarIconButtons()
-                // A thin ring closes around the globe while the page is being translated.
-                .overlay {
-                    if let progress = session.translationProgress {
-                        Circle()
-                            .trim(from: 0, to: max(0.03, progress))
-                            .stroke(.primary, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .frame(width: 23, height: 23)
-                            .allowsHitTesting(false)
-                            .transition(.opacity)
-                            .animation(NookDesign.Motion.quick, value: progress)
-                    }
-                }
-                .animation(NookDesign.Motion.quick, value: session.translationProgress == nil)
-                .help(session.isTranslated ? "Show Original" : "Translate Page")
-            }
             if let extensionManager = browserManager.extensionManager(for: windowState) {
-                ExtensionLibraryButton()
-                    .environmentObject(browserManager)
+                // The page menu's "…" is in the address field now; pinned extensions stay here.
+                Color.clear.frame(width: 0, height: NookDesign.SidebarChrome.button)
                     .onAppear {
                         let installedIDs = extensionManager.installedExtensions.filter { $0.isEnabled }.map { $0.id }
                         browserManager.nookSettings?.migrateExtensionPinStateIfNeeded(installedExtensionIDs: installedIDs)
@@ -414,29 +343,9 @@ struct SpacesSideBarView: View {
                         .environmentObject(browserManager)
                 }
             }
-            // Downloads, Safari's way: the button is here only while there is something to show.
-            if !browserManager.downloadManager.recentDownloads.isEmpty {
-                Button("Downloads", systemImage: "arrow.down.circle") {
-                    let show = !showDownloadsMenu
-                    showDownloadsMenu = show
-                    animateDownloadsMenu = show
-                }
-                .symbolEffect(.bounce, value: browserManager.downloadManager.completedCount)
-                .nookSidebarIconButtons()
-                .anchorPreference(key: DownloadsButtonAnchorKey.self, value: .bounds) { $0 }
-                .help("Downloads")
-            }
-            // Other devices, the same way: here only while another device has tabs open.
-            if !windowState.isIncognito, let engine = browserManager.tabs.syncEngine,
-               engine.otherDevices.contains(where: { !$0.tabs.isEmpty }) {
-                Button("Tabs on Other Devices", systemImage: "laptopcomputer.and.iphone") {
-                    windowState.sidebarMenuSelectedTab = .devices
-                    LibraryMotion.present(windowState)
-                }
-                .nookSidebarIconButtons()
-                .help("Tabs on Other Devices")
-            }
-            Spacer(minLength: 0)
+            // No Downloads button or list (owner, 2026-12-15: "I dont like downloads history at
+            // the bottom"); the downloads shortcut opens the Downloads folder. New Tab is in the
+            // top row.
         }
         .padding(.horizontal, NookDesign.Spacing.sidebarInset)
     }
@@ -445,10 +354,7 @@ struct SpacesSideBarView: View {
 
     /// Opens Create a Space in the sidebar, with a random preset previewing in the window.
     private func showSpaceCreationDialog() {
-        withAnimation(NookDesign.Motion.standard) {
-            windowState.isSidebarMenuVisible = false
-            windowState.spaceDraftTheme = .randomPreset()
-        }
+        windowState.spaceDraftTheme = SpaceTheme(points: [.center])
     }
 
 
@@ -457,16 +363,6 @@ struct SpacesSideBarView: View {
     private var menuTransition: AnyTransition {
         .move(edge: nookSettings.sidebarPosition == .left ? .leading : .trailing)
             .combined(with: .opacity)
-    }
-}
-
-/// Observe width inside the cached page rather than rebuilding the paging controller.
-private struct ResizableSpaceFavorites: View {
-    @Environment(BrowserWindowState.self) private var windowState
-    let spaceID: UUID
-
-    var body: some View {
-        PinnedGrid(width: windowState.sidebarContentWidth, spaceID: spaceID)
     }
 }
 
@@ -480,8 +376,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The paging host caches its content; observe theme edits inside each cached page. Each page
-/// takes its own space's forced scheme, so a neighbour mid-swipe is not drawn in the current one's.
+/// Each cached page of the paging host takes the window's appearance.
 private struct SpaceThemeScope: ViewModifier {
     @Environment(TabsController.self) private var tabs
     let spaceID: UUID
@@ -489,16 +384,11 @@ private struct SpaceThemeScope: ViewModifier {
     let base: ColorScheme?
 
     func body(content: Content) -> some View {
-        let space = tabs.space(spaceID)
-        let theme = isIncognito || space?.isAgent == true ? nil : space?.theme
+        // Spaces have no colours of their own (owner, 2026-12-12): every page follows the app.
         content
-            .environment(\.nookUsesDefaultSpaceTheme, space?.theme == nil)
+            .environment(\.nookUsesDefaultSpaceTheme, true)
             .transformEnvironment(\.colorScheme) { scheme in
-                switch theme?.mode {
-                case .light?: scheme = .light
-                case .dark?: scheme = .dark
-                case .auto?, nil: if let base { scheme = base }
-                }
+                if let base { scheme = base }
             }
     }
 }

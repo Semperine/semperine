@@ -175,9 +175,9 @@ struct DialogCard<Content: View>: View {
 
     var body: some View {
         content
-            .padding(NookDesign.Spacing.xl)
+            .padding(NookDesign.Spacing.xxl)
             .frame(maxWidth: NookDesign.Size.dialogMaxWidth, alignment: .leading)
-            .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.xl))
+            .nookFloatingSurface(in: NookDesign.Radius.shape(26))
     }
 }
 
@@ -236,20 +236,12 @@ struct DialogHeader: View {
         self.subtitle = subtitle
     }
     var body: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(gradientColorManager.highlightColor.opacity(0.1))
-                    .frame(width: 48, height: 48)
-
-                Image(systemName: icon)
-                    .font(NookDesign.Font.titleLarge)
-                    .foregroundStyle(gradientColorManager.highlightColor).frame(
-                        width: 48,
-                        height: 48
-                    )
-            }
-
+        // A bare grey glyph over the title, as the phone's sheets: no tinted circle (owner,
+        // 2026-12-13).
+        VStack(alignment: .leading, spacing: NookDesign.Spacing.md) {
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(NookDesign.Font.heading)
@@ -257,13 +249,14 @@ struct DialogHeader: View {
 
                 if let subtitle = subtitle {
                     Text(subtitle)
-                        .font(NookDesign.Font.body)
+                        .font(NookDesign.Font.bodyRegular)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .multilineTextAlignment(.leading)
         }
-        .padding(.top, 8)
+        .padding(.top, 4)
     }
 }
 
@@ -386,6 +379,7 @@ enum DialogButtonStyleVariant {
 }
 
 struct DialogButtonStyle: ButtonStyle {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     @EnvironmentObject var gradientColorManager: GradientColorManager
     var variant: DialogButtonStyleVariant = .primary
     var icon: AnyView?
@@ -395,27 +389,20 @@ struct DialogButtonStyle: ButtonStyle {
         case leading, trailing
     }
 
-    private let padding = EdgeInsets(
-        top: 10,
-        leading: 16,
-        bottom: 10,
-        trailing: 16
-    )
-    private let cornerRadius: CGFloat = NookDesign.Radius.md
 
     private var backgroundColor: Color {
         switch variant {
-        // A fixed light fill with black text read as white on white in dark mode. The accent
-        // carries the primary action, and the secondary sits on the same fill rows use.
-        case .primary: return gradientColorManager.highlightColor
-        case .secondary: return NookDesign.Surface.fill
+        // The brand's blue carries the primary action (the space's highlight is a neutral grey
+        // now), and the secondary sits on the same fill rows use.
+        case .primary: return NookDesign.Surface.accent
+        case .secondary: return NookDesign.Surface.fill(private: isPrivate)
         case .danger: return NookDesign.Surface.danger
         }
     }
 
     private var foregroundColor: Color {
         switch variant {
-        case .primary: return Garnish.contrastingShade(of: gradientColorManager.highlightColor, targetRatio: 4.5, blendStyle: .strong) ?? .white
+        case .primary: return .white
         case .secondary: return .primary
         case .danger: return .white
         }
@@ -428,24 +415,25 @@ struct DialogButtonStyle: ButtonStyle {
             }
 
             configuration.label
-                .font(NookDesign.Font.body)
+                .font(NookDesign.Font.allo(14, weight: .semibold))
 
             if iconPosition == .trailing, let icon = icon {
                 icon
             }
         }
-        .padding(padding)
+        // A pill, as the phone's buttons.
+        .padding(.horizontal, 18)
+        .frame(minHeight: 40)
         .background(backgroundColor)
         .foregroundColor(foregroundColor)
-        .clipShape(NookDesign.Radius.shape(cornerRadius))
-        .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+        .clipShape(Capsule())
         .opacity(configuration.isPressed ? 0.8 : 1.0)
-        .animation(NookDesign.Motion.quick, value: configuration.isPressed)
     }
 }
 
 /// A small rounded badge for displaying keyboard shortcut hints (e.g. "esc", "tab")
 struct KeycapLabel: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let text: String
 
     init(_ text: String) {
@@ -458,7 +446,7 @@ struct KeycapLabel: View {
             .fontDesign(.rounded)
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
-            .background(NookDesign.Surface.fill)
+            .background(NookDesign.Surface.fill(private: isPrivate))
             .clipShape(NookDesign.Radius.shape(NookDesign.Radius.xs))
     }
 }

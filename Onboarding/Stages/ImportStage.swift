@@ -23,10 +23,10 @@ struct ImportStage: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Text("Transition to Semperine")
-                .font(NookDesign.Font.allo(22, weight: .semibold))
-                .foregroundStyle(.white)
-            HStack(spacing: 24) {
+            Text("Bring your tabs and bookmarks")
+                .font(NookDesign.Font.display)
+                .foregroundStyle(.primary)
+            HStack(spacing: 14) {
                 browserButton(icon: "globe", name: "Arc", browser: .arc)
                 browserButton(icon: "safari", name: "Safari", browser: .safari)
                 browserButton(icon: "globe", name: "Dia", browser: .dia)
@@ -39,18 +39,26 @@ struct ImportStage: View {
         Button {
             selectedBrowser = browser
         } label: {
-            VStack(spacing: 6) {
+            // This Page's tiles, larger: a bare glyph over the name on a raised card, ringed and
+            // lit in the accent when chosen.
+            let chosen = selectedBrowser == browser
+            VStack(spacing: 10) {
                 Image(systemName: icon)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(selectedBrowser == browser ? .black : .white)
-                    .frame(width: 44, height: 44)
-                    .background(selectedBrowser == browser ? .white : .white.opacity(0.2))
-                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(chosen ? AnyShapeStyle(NookDesign.Surface.accent) : AnyShapeStyle(.secondary))
+                    .frame(height: 28)
                 Text(name)
-                    .font(NookDesign.Font.allo(11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .font(NookDesign.Font.allo(15, weight: .semibold))
+                    .foregroundStyle(.primary)
             }
-            .animation(.easeInOut(duration: 0.1), value: selectedBrowser == browser)
+            .frame(width: 112, height: 96)
+            .background(NookDesign.Surface.raised, in: NookDesign.Radius.shape(NookDesign.Radius.xl))
+            .overlay {
+                NookDesign.Radius.shape(NookDesign.Radius.xl)
+                    .strokeBorder(NookDesign.Surface.accent, lineWidth: chosen ? 2 : 0)
+            }
+            .contentShape(NookDesign.Radius.shape(NookDesign.Radius.xl))
+            .animation(NookDesign.Motion.spring, value: chosen)
         }
         .buttonStyle(ScaleButtonStyle())
     }

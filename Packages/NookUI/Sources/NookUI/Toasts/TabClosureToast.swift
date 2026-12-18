@@ -17,23 +17,16 @@ public struct TabClosureToast: View {
     public init() {}
 
     public var body: some View {
-        ToastView {
+        ToastView(announcement: "\(count) tab\(count > 1 ? "s" : "") closed. Press Command-Z to undo.") {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(NookDesign.Font.secondary)
-                    .foregroundStyle(.primary)
-                    .frame(width: 14, height: 14)
-                    .padding(4)
-                    .background(NookDesign.Surface.fill)
-                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
-                    .overlay {
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .stroke(NookDesign.Surface.hairline, lineWidth: 1)
-                    }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(count) tab\(count > 1 ? "s" : "") closed")
-                        .font(NookDesign.Font.secondary)
+                        .font(NookDesign.Font.allo(14, weight: .medium))
                         .foregroundStyle(.primary)
 
                     Text("Press ⌘Z to undo")

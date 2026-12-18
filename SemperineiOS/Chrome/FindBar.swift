@@ -19,6 +19,7 @@ struct FindBar: View {
     var isFocused: FocusState<Bool>.Binding
     let onClose: () -> Void
 
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     @State private var text = ""
     @State private var count = 0
     @State private var current = 0
@@ -42,10 +43,8 @@ struct FindBar: View {
                     .font(NookDesign.Font.secondary)
                     .foregroundStyle(count == 0 ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
                     .monospacedDigit()
-                    .contentTransition(.numericText())
                     .fixedSize()
                     .padding(.horizontal, NookDesign.Spacing.md)
-                    .transition(.scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
             }
             BarButton(symbol: "chevron.up", label: "Previous Match", isEnabled: count > 1) { step(forward: false) }
             BarButton(symbol: "chevron.down", label: "Next Match", isEnabled: count > 1) { step(forward: true) }
@@ -53,16 +52,14 @@ struct FindBar: View {
                 Glyph("xmark", size: NookDesign.Size.rowGlyph)
                     .foregroundStyle(.primary)
                     .frame(width: NookDesign.Size.row, height: NookDesign.Size.row)
-                    .background(NookDesign.Surface.fillPressed, in: Circle())
+                    .background(NookDesign.Surface.fillPressed(private: isPrivate), in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(BouncyPress(scale: 0.85))
             .accessibilityLabel("Done")
             .padding(.leading, NookDesign.Spacing.xs)
         }
-        .animation(NookDesign.Motion.press, value: hasAnswer)
-        .animation(NookDesign.Motion.press, value: current)
-        .animation(NookDesign.Motion.press, value: count)
+        // The count shows and changes at once, with no roll or pop (owner, 2026-12-14).
         .onAppear { isFocused.wrappedValue = true }
         .onChange(of: text) { _, typed in
             guard !typed.isEmpty else {

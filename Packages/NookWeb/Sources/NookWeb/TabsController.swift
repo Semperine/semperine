@@ -151,6 +151,8 @@ public final class TabsController {
         if !loaded.migratedSpaceIDs.isEmpty {
             log.info("Merged profiles into \(self.tree.orderedSpaces.count) spaces")
         }
+        flattenTrails()
+        foldFoldersIntoBookmarks()
         NotificationCenter.default.addObserver(forName: appDidBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.archiveIdleTabs()
@@ -368,7 +370,7 @@ public final class TabsController {
 
     func treeHolding(_ parent: Parent) -> TabTree {
         switch parent {
-        case .favorites(let spaceID), .pinned(let spaceID), .tabs(let spaceID):
+        case .favorites(let spaceID), .pinned(let spaceID), .tabs(let spaceID), .bookmarks(let spaceID):
             return owner(ofSpace: spaceID).map(tree) ?? tree
         case .folder(let itemID):
             return owner(ofItem: itemID).map(tree) ?? tree
@@ -642,7 +644,7 @@ public final class TabsController {
     }
 
     /// Main-tree folders are remembered in device.json; private ones only in memory.
-    func setFolder(_ folderID: UUID, open: Bool) {
+    public func setFolder(_ folderID: UUID, open: Bool) {
         guard let owner = owner(ofItem: folderID) else { return }
         switch owner {
         case .main:

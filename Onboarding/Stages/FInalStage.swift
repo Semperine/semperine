@@ -13,12 +13,12 @@ struct FinalStage: View {
 
     var body: some View {
         VStack(spacing: 24){
-            Text("All done")
-                .font(NookDesign.Font.allo(22, weight: .semibold))
-                .foregroundStyle(.white)
-            Text("Welcome onboard")
-                .font(NookDesign.Font.allo(16, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.6))
+            Text("You're all set")
+                .font(NookDesign.Font.display)
+                .foregroundStyle(.primary)
+            Text("Press Command-T for a new tab.")
+                .font(NookDesign.Font.allo(15, weight: .medium))
+                .foregroundStyle(.secondary)
         }
     }
 }

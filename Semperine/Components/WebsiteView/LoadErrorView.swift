@@ -12,6 +12,7 @@ import NookDesign
 import NookWeb
 
 struct LoadErrorView: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let session: PageSession
 
     // The text keeps a reading width however wide the page is.
@@ -41,7 +42,7 @@ struct LoadErrorView: View {
             }
             .padding(Self.margin)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(NSColor.windowBackgroundColor))
+            .background(NookDesign.Surface.pageBackground(private: isPrivate))
         }
     }
 

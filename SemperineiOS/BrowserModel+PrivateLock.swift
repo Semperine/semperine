@@ -59,16 +59,22 @@ extension BrowserModel {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            withAnimation(Self.privateMotion) { privateLocked = false }
+            privateLocked = false
             return
         }
         let passed = (try? await context.evaluatePolicy(
             .deviceOwnerAuthentication, localizedReason: "Unlock your private tabs")) ?? false
-        if passed { withAnimation(Self.privateMotion) { privateLocked = false } }
+        if passed { privateLocked = false }
     }
 
     /// Every move in and out of private browsing: smooth, with no overshoot.
     static let privateMotion = Animation.spring(response: 0.42, dampingFraction: 1)
+    /// Into and out of the private tabs at once, no slide (owner, 2026-12-14: nothing waits to show).
+    static var instant: Transaction {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        return transaction
+    }
 }
 
 /// What stands in front of private tabs in the app switcher's picture of the app, and for
@@ -87,7 +93,6 @@ struct PrivateLockCover: View {
                 Glyph("eye.slash.fill", size: NookDesign.Size.row)
                     .foregroundStyle(.secondary)
             }
-            .transition(.opacity)
         }
     }
 }

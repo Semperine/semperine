@@ -12,7 +12,7 @@ enum SettingsTabs: String, Hashable, CaseIterable {
     case general
     case appearance
     case privacy
-    case adBlocker
+    case websites
     case shortcuts
     case extensions
 
@@ -21,7 +21,7 @@ enum SettingsTabs: String, Hashable, CaseIterable {
         case .general: return "General"
         case .appearance: return "Appearance"
         case .privacy: return "Privacy"
-        case .adBlocker: return "Ad Blocker"
+        case .websites: return "Websites"
         case .shortcuts: return "Shortcuts"
         case .extensions: return "Extensions"
         }
@@ -32,7 +32,7 @@ enum SettingsTabs: String, Hashable, CaseIterable {
         case .general: return "gearshape"
         case .appearance: return "paintbrush"
         case .privacy: return "lock.shield"
-        case .adBlocker: return "shield.lefthalf.filled"
+        case .websites: return "globe"
         case .shortcuts: return "keyboard"
         case .extensions: return "puzzlepiece.extension"
         }
@@ -43,8 +43,8 @@ enum SettingsTabs: String, Hashable, CaseIterable {
         switch self {
         case .general: return ["startup", "search engine", "tabs", "quit", "update"]
         case .appearance: return ["theme", "dark", "light", "sidebar"]
-        case .privacy: return ["cookies", "cache", "tracking", "website data"]
-        case .adBlocker: return ["ads", "filters", "blocking", "allowlist", "whitelist"]
+        case .privacy: return ["cookies", "cache", "tracking", "website data", "ads", "filters", "blocking", "cookie popups"]
+        case .websites: return ["site", "permissions", "camera", "microphone", "location", "pop-ups", "autoplay", "lockdown", "protections", "forget"]
         case .shortcuts: return ["keyboard", "keys", "hotkeys"]
         case .extensions: return ["web extensions", "chrome", "add-ons"]
         }
@@ -64,7 +64,7 @@ enum SettingsTabs: String, Hashable, CaseIterable {
     static var sidebarGroups: [(title: String?, tabs: [SettingsTabs])] {
         [
             (nil, [.general, .appearance]),
-            (nil, [.privacy, .adBlocker]),
+            (nil, [.privacy, .websites]),
             (nil, [.shortcuts, .extensions]),
         ]
     }

@@ -16,6 +16,7 @@ import NookSettings
 import NookWeb
 
 struct PanelSuggestions: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     /// What is typed, trimmed. Ignored while the recent searches show.
     let query: String
     let suggestions: [SearchManager.SearchSuggestion]
@@ -33,6 +34,8 @@ struct PanelSuggestions: View {
     let onSearch: (String) -> Void
     /// Puts these words in the field.
     let onFill: (String) -> Void
+    /// A tap on the empty space around the results: typing closes (owner, 2026-12-15).
+    var onDismiss: () -> Void = {}
 
     struct Current {
         let title: String
@@ -59,6 +62,11 @@ struct PanelSuggestions: View {
         .scrollIndicators(.hidden)
         // The keyboard stays up: the panel closes with it.
         .scrollDismissesKeyboard(.never)
+        // The results fill the screen above the bar, so the cover's own tap never reaches
+        // past them: a tap on their empty space closes typing as a tap on the page would. Rows
+        // and buttons take their own taps first.
+        .contentShape(Rectangle())
+        .onTapGesture { onDismiss() }
     }
 
     // MARK: - Before typing
@@ -68,7 +76,7 @@ struct PanelSuggestions: View {
         if !recents.items.isEmpty {
             header("Recent Searches") {
                 Button("Clear All") {
-                    withAnimation(NookDesign.Motion.quick) { recents.clear() }
+                    recents.clear()
                 }
                 .font(NookDesign.Font.bodyRegular)
                 .foregroundStyle(.secondary)
@@ -78,7 +86,7 @@ struct PanelSuggestions: View {
                 searchRow(item, action: { onSearch(item) })
                     .contextMenu {
                         Button("Remove", systemImage: "trash", role: .destructive) {
-                            withAnimation(NookDesign.Motion.quick) { recents.remove(item) }
+                            recents.remove(item)
                         }
                     }
             }
@@ -151,7 +159,9 @@ struct PanelSuggestions: View {
                 }
                 ForEach(parts.top) { localRow($0) }
             }
-            .background(NookDesign.Surface.bar, in: RoundedRectangle(cornerRadius: Self.rowHeight / 2, style: .continuous))
+            // A card a step up from the cover: white in light, raised in dark, the private plate.
+            .background(isPrivate ? NookDesign.Surface.privatePlate : NookDesign.Surface.raised,
+                        in: RoundedRectangle(cornerRadius: Self.rowHeight / 2, style: .continuous))
             .padding(.trailing, NookDesign.Spacing.sm)
             .padding(.top, NookDesign.Spacing.md)
         }
@@ -227,7 +237,7 @@ struct PanelSuggestions: View {
             Button(action: action) {
                 HStack(spacing: NookDesign.Spacing.lg) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(NookDesign.Surface.fillPressed)
+                        .fill(NookDesign.Surface.fillPressed(private: isPrivate))
                         .frame(width: Self.tile, height: Self.tile)
                         .overlay {
                             Glyph("magnifyingglass", size: NookDesign.Size.rowGlyph - 2)
@@ -276,7 +286,7 @@ struct PanelSuggestions: View {
                     if let detail {
                         Text(detail)
                             .font(NookDesign.Font.secondary)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }

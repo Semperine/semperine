@@ -21,10 +21,9 @@ final class GradientColorManager: ObservableObject {
     /// theme's accent once there is one.
     var highlightColor: Color { isNeutral ? Self.monochrome : accentColor }
 
-    /// Near-black on light, near-white on dark: the chrome's one emphasis color.
-    private static let monochrome = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.92, alpha: 1) : NSColor(white: 0.13, alpha: 1)
-    })
+    /// The ink, near black or near white with a trace of the accent's blue: the chrome's one
+    /// emphasis colour.
+    private static let monochrome = NookDesign.Surface.ink
     @Published private(set) var isNeutral = true
 
     /// Set the accent with no animation (window setup, non-active windows).

@@ -70,6 +70,7 @@ extension TabTree {
                 (.favorites(spaceID: spaceID), .favorites(spaceID: keep)),
                 (.pinned(spaceID: spaceID), .pinned(spaceID: keep)),
                 (.tabs(spaceID: spaceID), .tabs(spaceID: keep)),
+                (.bookmarks(spaceID: spaceID), .bookmarks(spaceID: keep)),
             ]
             for (from, to) in sections {
                 var known = Set<URL>()

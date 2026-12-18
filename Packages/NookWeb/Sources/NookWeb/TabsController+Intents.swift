@@ -59,6 +59,10 @@ extension TabsController {
         if let anchor, var item = source.item(anchor), !item.isFolder,
            source.scope(of: anchor) == .device, source.spaceID(of: anchor) == spaceID {
             while let host = source.trailParent(of: item.id).flatMap(source.item) { item = host }
+            // A new tab never joins Shared with You: from one of its tabs, it goes to the top.
+            if case .folder(let folderID) = item.parent, source.item(folderID)?.live == .sharedWithYou {
+                return (.tabs(spaceID: spaceID), nil)
+            }
             return (item.parent, item.id)
         }
         return (.tabs(spaceID: spaceID), nil)
@@ -81,6 +85,25 @@ extension TabsController {
         }
         let trail = Parent.folder(itemID: opener)
         return (trail, source.children(of: trail).last?.id)
+    }
+
+    /// Lifts every tab that sits under another tab (a trail, from when links nested) out to
+    /// follow it as a tab of its own, in the same order, inside whatever folder held the
+    /// host. Run at launch; with nesting off no new trails form, so later runs find none.
+    func flattenTrails() {
+        for _ in 0..<1_000 {
+            guard let host = tree.items.values.first(where: { host in
+                host.deletedAt == nil && !host.isFolder && tree.hasChildren(host.id)
+            }) else { return }
+            let kids = children(of: .folder(itemID: host.id))
+            var after = host.id
+            for kid in kids {
+                move(kid.id, to: host.parent, after: after)
+                after = kid.id
+            }
+            // A move the tree refused would bring the same host back forever.
+            guard !tree.hasChildren(host.id) else { return }
+        }
     }
 
     /// A new child shows at once, even when its tab was collapsed.
@@ -442,6 +465,18 @@ extension TabsController {
         asking(itemID) { $0.close(itemID) }
     }
 
+    /// Closing a tab on the phone: a pinned tab, or one in a pinned folder, is removed, on every
+    /// device, rather than only losing its page (owner, 2026-12-17: closing a pinned tab "doesn't
+    /// actually close on mobile"; "Remove it everywhere"). Reopen Closed Tab brings it back.
+    public func closeEverywhereAsking(_ itemID: UUID) {
+        guard let owner = owner(ofItem: itemID), let item = tree(owner).item(itemID),
+              !item.isFolder, tree(owner).scope(of: itemID) == .synced else {
+            closeAsking(itemID)
+            return
+        }
+        removeAsking(itemID)
+    }
+
     /// The sidebar row's close button: `remove`, asking first in the same way.
     public func removeAsking(_ itemID: UUID) {
         asking(itemID) { $0.remove(itemID) }
@@ -506,7 +541,7 @@ extension TabsController {
 
     /// Before items disappear (or a pinned tab's page ends), every window selecting one returns
     /// to the item it selected before, else the next item in display order, else the previous.
-    private func moveSelectionOff(_ ids: Set<UUID>) {
+    func moveSelectionOff(_ ids: Set<UUID>) {
         for window in allWindows {
             for space in window.recentItemsBySpace.keys {
                 window.recentItemsBySpace[space]?.removeAll { ids.contains($0) }
@@ -660,7 +695,7 @@ extension TabsController {
     public func createFolder(title: String, in parent: Parent, after: UUID?) -> UUID? {
         let owner: TabsController.Owner?
         switch parent {
-        case .favorites(let spaceID), .pinned(let spaceID), .tabs(let spaceID): owner = self.owner(ofSpace: spaceID)
+        case .favorites(let spaceID), .pinned(let spaceID), .tabs(let spaceID), .bookmarks(let spaceID): owner = self.owner(ofSpace: spaceID)
         case .folder(let folderID): owner = self.owner(ofItem: folderID)
         }
         guard let owner else { return nil }
@@ -768,7 +803,8 @@ extension TabsController {
         let source = tree(owner)
         let ids = (source.children(of: .favorites(spaceID: spaceID))
                    + source.children(of: .pinned(spaceID: spaceID))
-                   + source.children(of: .tabs(spaceID: spaceID)))
+                   + source.children(of: .tabs(spaceID: spaceID))
+                   + source.children(of: .bookmarks(spaceID: spaceID)))
             .flatMap { source.subtree(of: $0.id) }
         // Read while the space still exists. The Agent space's data store is borrowed from the
         // person's space, so it is never cleared, and its tabs stay out of the reopen history.

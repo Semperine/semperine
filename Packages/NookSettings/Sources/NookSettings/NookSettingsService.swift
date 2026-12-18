@@ -619,6 +619,19 @@ public final class NookSettingsService {
         self.autoPictureInPicture = userDefaults.bool(forKey: autoPictureInPictureKey)
         self.nestTabsFromLinks = userDefaults.bool(forKey: nestTabsFromLinksKey)
 
+        // Settings cut on 2026-12-13 (owner: "scraping away all of the extra stuff"): whatever
+        // was chosen before, each is back at its default and no longer offered.
+        self.allowNookURLs = false
+        self.sidebarPosition = .left
+        self.developerModeEnabled = false
+        self.hideWebContentBorder = false
+        self.searchPageTextInHistory = false
+        // Off (owner, 2026-12-15: "I want each new tab to be its own tab, not like a thing
+        // within a folder"): a tab opened from a page goes right after it instead.
+        self.nestTabsFromLinks = false
+        self.startupLoadMode = .nothing
+        self.tabManagementMode = .standard
+
         if let data = userDefaults.data(forKey: siteSearchEntriesKey),
            let decoded = try? JSONDecoder().decode([SiteSearchEntry].self, from: data) {
             self.siteSearchEntries = decoded

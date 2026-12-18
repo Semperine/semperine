@@ -118,8 +118,12 @@ final class BrowserModel: ObservableObject {
         self.tabs = TabsController(
             settings: settings, windowRegistry: windowRegistry, blocker: blocker)
 
-        // History feeds the address field's suggestions.
-        if let container = try? ModelContainer(for: HistoryEntity.self) {
+        // History feeds the address field's suggestions and the History page. On this device
+        // only, as on the Mac: the default configuration took the app's iCloud container and
+        // asked CloudKit to sync it, which refused the model (no defaults, a unique id), so
+        // the store never opened and the phone kept no history (found 2026-12-15).
+        let historyStore = ModelConfiguration(cloudKitDatabase: .none)
+        if let container = try? ModelContainer(for: HistoryEntity.self, configurations: historyStore) {
             self.history = container
             tabs.history = HistoryManager(context: container.mainContext)
         }
@@ -191,12 +195,19 @@ final class BrowserModel: ObservableObject {
         }
         #if DEBUG
         // Hands-off checks: `xcrun simctl launch <udid> com.gstudios.nook -NookStartURL <url>`.
-        // http links opened from outside go to the default browser, which Nook cannot be
-        // until Apple grants the web-browser entitlement.
         // Always in a tab of its own: `navigate` loads into the selected tab, which is one of the
         // owner's real synced tabs (it did exactly that until 2026-12-08).
         if let start = UserDefaults.standard.string(forKey: "NookStartURL") {
+            // `-NookStartPrivate YES` opens it in a private tab instead, for checking private chrome.
+            if UserDefaults.standard.bool(forKey: "NookStartPrivate") {
+                showPrivate()
+                privateLocked = false
+            }
             openInNewTab(start)
+        }
+        // `-NookStartShared <url>` opens it as a link from another app, into Shared with You.
+        if let shared = UserDefaults.standard.string(forKey: "NookStartShared"), let url = URL(string: shared) {
+            openShared(url)
         }
         // After the startup warm-up, so there is something to unload.
         Task { @MainActor in
@@ -246,6 +257,18 @@ final class BrowserModel: ObservableObject {
         if showsSwitcher { hideSwitcher() }
         if isPrivate { showRegular() }
         openInNewTab(url.absoluteString)
+    }
+
+    /// A link from another app (Messages, Mail, Maps…): as `openFromOutside`, but the tab goes
+    /// into Shared with You at the end of the list (owner, 2026-12-15). Handoff and the app's
+    /// own links are not shared links and stay with `openFromOutside`.
+    func openShared(_ url: URL) {
+        sheet = nil
+        isFinding = false
+        if showsSwitcher { hideSwitcher() }
+        if isPrivate { showRegular() }
+        tabs.openShared(url: url, in: window)
+        objectWillChange.send()
     }
 
     /// New Tab or New Private Tab from Shortcuts, Siri, Spotlight or the Action button: the

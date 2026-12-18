@@ -10,6 +10,7 @@ import SwiftUI
 import NookDesign
 
 struct ZoomPopupView: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     var zoomManager: ZoomManager
     let onZoomIn: () -> Void
     let onZoomOut: () -> Void
@@ -28,17 +29,11 @@ struct ZoomPopupView: View {
                 resetHideTimer()
             }) {
                 Image(systemName: "minus")
-                    .font(NookDesign.Font.secondary)
-                    .foregroundStyle(.primary)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .fill(NookDesign.Surface.fill)
-                    )
-                    .overlay(
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .stroke(NookDesign.Surface.hairline, lineWidth: 1)
-                    )
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30)
+                    .background(NookDesign.Surface.fillPressed(private: isPrivate), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(PlainButtonStyle())
             .accessibilityLabel("Zoom Out")
@@ -51,18 +46,10 @@ struct ZoomPopupView: View {
                 resetHideTimer()
             }) {
                 Text(zoomManager.getZoomPercentageDisplay())
-                    .font(NookDesign.Font.label)
+                    .font(NookDesign.Tab.font.monospacedDigit())
                     .foregroundStyle(.primary)
-                    .frame(minWidth: 50, maxHeight: 28)
-                    .padding(.horizontal, 8)
-                    .background(
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .fill(NookDesign.Surface.fillPressed)
-                    )
-                    .overlay(
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .stroke(NookDesign.Surface.hairline, lineWidth: 1)
-                    )
+                    .frame(minWidth: 52, minHeight: 30)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PlainButtonStyle())
 
@@ -72,29 +59,21 @@ struct ZoomPopupView: View {
                 resetHideTimer()
             }) {
                 Image(systemName: "plus")
-                    .font(NookDesign.Font.secondary)
-                    .foregroundStyle(.primary)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .fill(NookDesign.Surface.fill)
-                    )
-                    .overlay(
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .stroke(NookDesign.Surface.hairline, lineWidth: 1)
-                    )
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30)
+                    .background(NookDesign.Surface.fillPressed(private: isPrivate), in: Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(PlainButtonStyle())
             .accessibilityLabel("Zoom In")
             .help("Zoom In")
             .disabled(zoomManager.isAtMaximumZoom)
         }
-        .padding(12)
-        .frame(maxWidth: 160)
-        .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.lg))
-        .scaleEffect(isVisible ? 1.0 : 0.8)
+        // A pill with round buttons, as the find bar and This Page's zoom row.
+        .padding(8)
+        .nookFloatingSurface(in: NookDesign.Radius.shape(23))
         .opacity(isVisible ? 1.0 : 0.0)
-        .animation(NookDesign.Motion.spring, value: isVisible)
         .onAppear {
             isVisible = true
             startHideTimer()

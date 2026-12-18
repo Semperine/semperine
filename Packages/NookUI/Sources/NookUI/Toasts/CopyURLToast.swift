@@ -20,22 +20,15 @@ public struct CopyURLToast: View {
     }
 
     public var body: some View {
-        ToastView {
+        ToastView(announcement: title) {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(NookDesign.Font.secondary)
-                    .foregroundStyle(.primary)
-                    .frame(width: 14, height: 14)
-                    .padding(4)
-                    .background(NookDesign.Surface.fill)
-                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
-                    .overlay {
-                        NookDesign.Radius.shape(NookDesign.Radius.sm)
-                            .stroke(NookDesign.Surface.hairline, lineWidth: 1)
-                    }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
 
                 Text(title)
-                    .font(NookDesign.Font.secondary)
+                    .font(NookDesign.Font.allo(14, weight: .medium))
                     .foregroundStyle(.primary)
             }
         }

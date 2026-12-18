@@ -404,7 +404,6 @@ class BrowserManager: ObservableObject {
     /// Store ids an import found, installed once a browser window can show their permission sheets.
     var pendingExtensionImports: [String] = []
     var compositorManager: TabCompositorManager
-    var splitManager: SplitViewManager
     var gradientColorManager: GradientColorManager
     var contentBlockerManager: ContentBlockerManager
     var findManager: FindManager
@@ -414,7 +413,6 @@ class BrowserManager: ObservableObject {
     weak var nookSettings: NookSettingsService?
 
     var externalMiniWindowManager = ExternalMiniWindowManager()
-    let peekManager = PeekManager()
     /// Look It Up. Made on first use: nothing of it runs until a lookup is asked for.
 
     // TEMPORARY: Will be removed when cross-window coordination is eliminated
@@ -458,17 +456,20 @@ class BrowserManager: ObservableObject {
             context: modelContext, profileId: initialProfile?.id,
             pageTextURL: TabsController.defaultDirectory.deletingLastPathComponent()
                 .appendingPathComponent("History/page-text.sqlite"))
+        // Page text in history was cut on 2026-12-13: whatever it kept goes, once.
+        if !UserDefaults.standard.bool(forKey: "history.pageTextErased") {
+            historyManager.erasePageText()
+            UserDefaults.standard.set(true, forKey: "history.pageTextErased")
+        }
         self.cookieManager = CookieManager(dataStore: initialProfile?.dataStore)
         self.cacheManager = CacheManager(dataStore: initialProfile?.dataStore)
         self.compositorManager = TabCompositorManager()
-        self.splitManager = SplitViewManager()
         self.gradientColorManager = GradientColorManager()
         self.findManager = FindManager()
         self.importManager = ImportManager()
 
         // Phase 2: wire dependencies and perform side effects (safe to use self)
         self.compositorManager.browserManager = self
-        self.splitManager.browserManager = self
         self.windowRegistry = windowRegistry
         // Note: settingsManager will be injected later, so we skip initialization here
         self.tabs.history = self.historyManager
@@ -501,7 +502,6 @@ class BrowserManager: ObservableObject {
         // Note: tracking protection will be configured after settingsManager injection
 
         self.externalMiniWindowManager.attach(browserManager: self)
-        self.peekManager.attach(browserManager: self)
         self.authenticationManager.attach(browserManager: self)
         // Migrate legacy history entries (with nil profile) to default profile to avoid cross-profile leakage
         self.migrateUnassignedDataToDefaultProfile()
@@ -652,20 +652,15 @@ class BrowserManager: ObservableObject {
         if let windowState = windowRegistry?.activeWindow {
             toggleSidebar(for: windowState)
         } else {
-            withAnimation(NookDesign.Motion.standard) {
-                isSidebarVisible.toggle()
-                // Width stays the same whether visible or hidden
-            }
+            // Smooth but quick, 0.22 s (owner, 2026-12-14: at once felt wrong for the sidebar; "smooth but still quick").
+            withAnimation(NookDesign.Motion.standard) { isSidebarVisible.toggle() }
             saveSidebarSettings()
         }
     }
 
     func toggleSidebar(for windowState: BrowserWindowState) {
-        withAnimation(NookDesign.Motion.standard) {
-            windowState.isSidebarVisible.toggle()
-            // Width stays the same whether visible or hidden
-        }
-        if !windowState.isSidebarVisible { sidebarPiPSidebarHidden(in: windowState) }
+        // Smooth but quick, 0.22 s (owner, 2026-12-14: at once felt wrong for the sidebar; "smooth but still quick").
+        withAnimation(NookDesign.Motion.standard) { windowState.isSidebarVisible.toggle() }
         if windowRegistry?.activeWindow?.id == windowState.id {
             isSidebarVisible = windowState.isSidebarVisible
             sidebarWidth = windowState.sidebarWidth
@@ -746,35 +741,6 @@ class BrowserManager: ObservableObject {
         dialogManager.showDialog(builder: builder)
     }
 
-    // MARK: - Space Settings
-
-    /// Opens Space Settings for the active window's space, or a notice when there is none.
-    func showSpaceSettings() {
-        guard let spaceID = windowRegistry?.activeWindow?.spaceID, tabs.space(spaceID) != nil else {
-            dialogManager.showDialog {
-                StandardDialog(
-                    header: {
-                        DialogHeader(
-                            icon: "square.grid.2x2",
-                            title: "No Window Open",
-                            subtitle: "Open a window to change its sidebar color."
-                        )
-                    },
-                    content: { Color.clear.frame(height: 0) },
-                    footer: {
-                        DialogFooter(rightButtons: [
-                            DialogButton(text: "OK", variant: .primary) { [weak self] in
-                                self?.closeDialog()
-                            }
-                        ])
-                    }
-                )
-            }
-            return
-        }
-        openSettings(tab: .appearance)
-    }
-
     func openSettings(tab: SettingsTabs) {
         SettingsNavigation.shared.currentSettingsTab = tab
         openSettingsAction?.callAsFunction()
@@ -792,7 +758,13 @@ class BrowserManager: ObservableObject {
 
     // MARK: - Private Methods
     private func loadSidebarSettings() {
-        let savedWidth = userDefaults.double(forKey: "sidebarWidth")
+        var savedWidth = userDefaults.double(forKey: "sidebarWidth")
+        // Once: a width saved before the sidebar grew grows with it (owner, 2026-12-13).
+        if savedWidth > 0, !userDefaults.bool(forKey: "sidebarWidth.widened") {
+            savedWidth += SidebarWidth.widenedBy
+            userDefaults.set(savedWidth, forKey: "sidebarWidth")
+        }
+        userDefaults.set(true, forKey: "sidebarWidth.widened")
         let savedVisibility = userDefaults.bool(forKey: "sidebarVisible")
 
         // Check if this is first launch (no saved width)
@@ -893,18 +865,16 @@ class BrowserManager: ObservableObject {
         extensionManager(for: nil)?.uninstallExtension(extensionId)
     }
 
+    /// A link from another app opens in a new tab, as on the phone (owner, 2026-12-12: Arc's
+    /// little window for these is gone). Mini windows remain only for pop-ups a page opens.
     func presentExternalURL(_ url: URL) {
-        if nookSettings?.externalLinksInMiniWindow != false {
-            externalMiniWindowManager.present(url: url)
-
-            return
-        }
-
         guard let window = openBrowserWindow() else {
             return
         }
 
-        tabs.open(url: url, in: window, placement: .newTab)
+        // Into Shared with You, a small area at the sidebar's foot that shows only while it holds
+        // links (owner, 2026-12-15, after "remove them for now" the same day).
+        tabs.openShared(url: url, in: window)
     }
 
     // MARK: - Window State Management
@@ -918,11 +888,23 @@ class BrowserManager: ObservableObject {
         windowState.isSidebarVisible = isSidebarVisible
         windowState.savedSidebarWidth = savedSidebarWidth
         windowState.isCommandPaletteVisible = false
-        windowState.sidebarPiPController = SidebarPiPController(windowState: windowState)
         // NSWindow reference is set by WindowFocusBridge.attach in ContentView
         windowState.urlBarFrame = urlBarFrame
 
         tabs.attach(window: windowState)
+        // No split view (owner, 2026-12-12: Arc's). A split saved by an older build opens as two
+        // tabs, the one in front still selected.
+        if let split = windowState.split {
+            windowState.split = nil
+            if let selected = windowState.selectedItemID,
+               selected == split.leftItemID || selected == split.rightItemID, tabs.item(selected) != nil {
+                // Selecting again saves the window record without its split.
+                tabs.select(selected, in: windowState)
+            } else {
+                tabs.mirror(windowState)
+                windowState.refreshCompositor()
+            }
+        }
         guard !windowState.isIncognito else { return }
         windowSpaceChanged(windowState)
         applyStartupLoadMode(for: windowState)
@@ -947,7 +929,6 @@ class BrowserManager: ObservableObject {
         isCommandPaletteVisible = windowState.isCommandPaletteVisible
         // The newly active window's space is the app's login context.
         windowSpaceChanged(windowState)
-        moveSidebarPiP(to: windowState)
     }
 
     // MARK: - Window-Aware Tab Operations
@@ -1153,19 +1134,33 @@ class BrowserManager: ObservableObject {
         activeWindow.toggleFullScreen(nil)
     }
 
-    /// Show the downloads panel in the sidebar
+    /// Shows the Downloads folder in Finder. The library's Downloads list is gone (2026-12-13);
+    /// recent downloads are the sidebar's Downloads popover.
     func showDownloads() {
-        guard let windowState = windowRegistry?.activeWindow else { return }
-        windowState.sidebarMenuSelectedTab = .downloads
-        LibraryMotion.present(windowState)
+        guard let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        NSWorkspace.shared.open(folder)
+    }
+
+    /// Bookmarks the front page in its space's bookmarks, or takes it out. Never a private page.
+    func toggleBookmarkForCurrentPage() {
+        guard let windowState = windowRegistry?.activeWindow, !windowState.isIncognito,
+              let session = tabs.selectedSession(in: windowState) else { return }
+        let had = tabs.bookmark(for: session.url, in: windowState) != nil
+        tabs.toggleBookmark(url: session.url, title: session.title, in: windowState)
+        showWindowToast(had ? "Bookmark removed" : "Bookmarked", in: windowState)
+    }
+
+    /// Opens the new tab palette on the bookmarks (⌘B); again closes it. None in private windows.
+    func toggleBookmarks() {
+        guard let windowState = windowRegistry?.activeWindow, !windowState.isIncognito else { return }
+        windowState.isBookmarksVisible.toggle()
     }
 
     /// Shows History as a page over the web content, as Arc does; again hides it.
     func showHistory() {
         guard let windowState = windowRegistry?.activeWindow else { return }
-        withAnimation(NookDesign.Motion.standard) {
-            windowState.isHistoryPageVisible.toggle()
-        }
+        // Smooth but quick, as the sidebar slides (owner, 2026-12-14: at once felt abrupt for it).
+        withAnimation(NookDesign.Motion.standard) { windowState.isHistoryPageVisible.toggle() }
     }
 
     // MARK: - Tab Closure Undo Notification

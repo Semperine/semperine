@@ -43,10 +43,6 @@ public struct SpacesList: View {
                         forceDot: compact
                     )
                     .environment(windowState)
-                    .transition(.asymmetric(
-                        insertion: .scale.combined(with: .opacity),
-                        removal: .scale.combined(with: .opacity)
-                    ))
                 }
             }
             if overflows {
@@ -58,7 +54,6 @@ public struct SpacesList: View {
                     .clipped()
             }
         }
-        .animation(NookDesign.Motion.standard, value: visibleSpaces.count)
     }
 
     /// How selected a dot looks, 0 to 1: the swipe's position while one runs, else the space shown.

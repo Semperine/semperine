@@ -20,6 +20,8 @@ the sandbox's file, network and exception keys mean nothing outside it.
 	<array>
 		<string>CloudKit</string>
 	</array>
+	<key>com.apple.developer.web-browser.public-key-credential</key>
+	<true/>
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
 	<key>com.apple.security.device.camera</key>

@@ -44,9 +44,7 @@ public struct ItemFavicon: View {
     }
 
     public var body: some View {
-        (session?.favicon ?? cached ?? Image(systemName: "globe"))
-            .resizable()
-            .scaledToFit()
+        icon
             // Keyed on the session too: closing a pinned tab or favorite ends its page but keeps
             // the row, and the cached icon must be loaded then.
             .task(id: "\(item.url.flatMap(FaviconCache.key) ?? "")|\(session == nil)") {
@@ -61,5 +59,24 @@ public struct ItemFavicon: View {
                       let image = await FaviconCache.shared.cachedImage(for: host) else { return }
                 cached = Image(platformImage: image)
             }
+    }
+
+    @ViewBuilder private var icon: some View {
+        if let image = session?.favicon ?? cached {
+            image.resizable().scaledToFit()
+        } else {
+            #if os(iOS)
+            // The app's own drawn globe in grey, as This Page's and Settings' row glyphs are
+            // (owner, 2026-12-15: icons in the tab list to match them); it was the system's
+            // white globe.
+            Image(decorative: "Icons/globe", bundle: .main)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(.secondary)
+            #else
+            Image(systemName: "globe").resizable().scaledToFit()
+            #endif
+        }
     }
 }

@@ -18,7 +18,7 @@ class KeyboardShortcutManager {
     private let userDefaults = UserDefaults.standard
     private let shortcutsKey = "keyboard.shortcuts"
     private let shortcutsVersionKey = "keyboard.shortcuts.version"
-    private let currentVersion = 12 // Increment when adding new shortcuts; 12 added Find Next/Previous (Cmd+G, Cmd+Shift+G) and Toggle Extension Library, freed Cmd+M for Minimize, and gave every action its own default; 11 added Pin/Unpin Tab (Cmd+D) and Stop Loading (Cmd+.)
+    private let currentVersion = 17 // 17 brought back Pin (Cmd+D); 16 brought back Show Bookmarks (Cmd+B, in the palette); 15 added Ura (Cmd+Shift+U); 14 added Close Other Tabs (Cmd+Option+W); 13 moved the bookmarks to Cmd+B and Cmd+Shift+B; Increment when adding new shortcuts; 12 added Find Next/Previous (Cmd+G, Cmd+Shift+G) and Toggle Extension Library, freed Cmd+M for Minimize, and gave every action its own default; 11 added Pin/Unpin Tab (Cmd+D) and Stop Loading (Cmd+.)
 
     /// Defaults that changed key: a user still on the old key gets the new one, or none when the
     /// action no longer has a default. A key the user chose themselves is not listed here and stays.
@@ -32,6 +32,9 @@ class KeyboardShortcutManager {
         (.expandAllFolders, KeyCombination(key: "e", modifiers: [.command, .shift]), 12),
         // Cmd+Shift+P had two. Picture in Picture keeps it.
         (.openCommandPalette, KeyCombination(key: "p", modifiers: [.command, .shift]), 12),
+        // The bookmarks, on B (owner, 2026-12-13).
+        (.bookmarkPage, KeyCombination(key: "d", modifiers: [.command, .shift]), 13),
+        (.showBookmarks, KeyCombination(key: "b", modifiers: [.command, .option]), 13),
     ]
 
     /// Hash-based storage for O(1) lookup: ["cmd+t": KeyboardShortcut]
@@ -306,13 +309,19 @@ class KeyboardShortcutManager {
         if keyCombination.modifiers == [.option], NSApp.keyWindow?.firstResponder is NSTextView {
             return false
         }
+        // Command-B is Bold in a page's editor (Docs, Gmail, Notion): while the page is typing,
+        // the key goes to it; elsewhere it shows the bookmarks.
+        if shortcut.action == .showBookmarks, keyCombination.modifiers == [.command], let webView = Self.focusedWebView() {
+            Self.whenPageIsTyping(in: webView) { typing in
+                if typing { webView.keyDown(with: event) } else { self.executeAction(.showBookmarks) }
+            }
+            return true
+        }
         
 
         // MARK: - Website Shortcut Conflict Resolution
         // Check if this shortcut conflicts with a website shortcut
-        // Peek covers the tab the detector would look at, so its keys never yield to the site below.
-        if let windowId = windowRegistry?.activeWindow?.id,
-           browserManager?.peekManager.windowId != windowId || browserManager?.peekManager.page == nil {
+        if let windowId = windowRegistry?.activeWindow?.id {
             let shouldPass = websiteShortcutDetector.shouldPassToWebsite(
                 keyCombination,
                 windowId: windowId,
@@ -331,6 +340,25 @@ class KeyboardShortcutManager {
         lastShortcutWasControlTab = Self.isControlTab(event)
         executeAction(shortcut.action)
         return true
+    }
+
+    /// The web view that has the keyboard, if any.
+    private static func focusedWebView() -> WKWebView? {
+        var view = NSApp.keyWindow?.firstResponder as? NSView
+        while let current = view {
+            if let webView = current as? WKWebView { return webView }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// Asks the page, in a world of our own, whether a field, an editor or a frame has its focus.
+    private static func whenPageIsTyping(in webView: WKWebView, _ completion: @escaping @MainActor (Bool) -> Void) {
+        let script = "(() => { const e = document.activeElement; return !!e && (e.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME'].includes(e.tagName)); })()"
+        webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+            let typing = (try? result.get()) as? Bool ?? false
+            MainActor.assumeIsolated { completion(typing) }
+        }
     }
 
     /// Whether the shortcut being run came from Control-Tab, which opens the tab switcher.
@@ -592,6 +620,8 @@ class KeyboardShortcutManager {
                 }
             case .undoCloseTab:
                 if let window { tabs.reopenLastClosed(in: window) }
+            case .closeOtherTabs:
+                if let window { browserManager.closeOtherTabs(in: window) }
             case .nextTab, .previousTab:
                 guard let window else { break }
                 let step = action == .nextTab ? 1 : -1
@@ -633,6 +663,8 @@ class KeyboardShortcutManager {
             // Tools & Features
             case .openCommandPalette:
                 self.windowRegistry?.activeWindow?.commandPalette?.open()
+            case .showUra:
+                browserManager.toggleUra()
             case .openDevTools:
                 browserManager.openWebInspector()
             case .openDevPanel:
@@ -643,6 +675,10 @@ class KeyboardShortcutManager {
                 browserManager.showDownloads()
             case .viewHistory:
                 browserManager.showHistory()
+            case .bookmarkPage:
+                browserManager.toggleBookmarkForCurrentPage()
+            case .showBookmarks:
+                browserManager.toggleBookmarks()
             case .expandAllFolders:
                 if let spaceID = window?.spaceID { tabs.setAllFolders(open: true, space: spaceID) }
 
@@ -684,7 +720,7 @@ class KeyboardShortcutManager {
             case .toggleExtensionLibrary:
                 browserManager.toggleExtensionLibrary()
             case .customizeSpaceGradient:
-                browserManager.showSpaceSettings()
+                break
             case .togglePinTab:
                 browserManager.togglePinCurrentTab()
             case .stopLoading:

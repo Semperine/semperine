@@ -23,7 +23,6 @@ struct SpacesListItem: View {
     /// Draw a plain dot whatever the icon; the Agent space keeps its mark.
     let forceDot: Bool
 
-    @State private var showThemePicker = false
     @State private var showsIconPicker = false
     @Environment(\.tabActions) private var actions
 
@@ -51,9 +50,7 @@ struct SpacesListItem: View {
         Button {
             guard windowState.spaceID != space.id else { return }
             Haptics.alignment()
-            withAnimation(NookDesign.Motion.standard) {
-                tabs.setSpace(space.id, in: windowState)
-            }
+            tabs.setSpace(space.id, in: windowState)
         } label: {
             spaceDot
         }
@@ -62,10 +59,6 @@ struct SpacesListItem: View {
         .layoutPriority(isActive ? 1 : 0)
         .opacity(isFaded ? 0.3 : 1.0)
         .accessibilityLabel(space.name)
-        .popover(isPresented: $showThemePicker, arrowEdge: .top) {
-            SpaceThemeEditor(space: space)
-                .environment(tabs)
-        }
         .popover(isPresented: $showsIconPicker) {
             SpaceIconPicker(icon: Binding(
                 get: { tabs.space(space.id)?.icon ?? space.icon },
@@ -81,9 +74,7 @@ struct SpacesListItem: View {
             }
             SpaceContextMenu(
                 space: space,
-                onEditThemeColor: { showThemePicker = true },
                 canDelete: tabs.switchableSpaces(for: windowState).count > 1,
-                onOpenSettings: {},
                 onDeleteSpace: { tabs.deleteSpace(space.id) }
             )
             .environment(tabs)
@@ -110,6 +101,5 @@ struct SpacesListItem: View {
             .fill(.tertiary)
             .overlay(Circle().fill(space.accentColor).opacity(selection))
             .frame(width: size, height: size)
-            .animation(NookDesign.Motion.standard, value: isActive)
     }
 }

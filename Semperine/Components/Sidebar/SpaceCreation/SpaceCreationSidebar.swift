@@ -3,8 +3,9 @@
 //  SpaceCreationSidebar.swift
 //  Nook
 //
-//  Create a Space, in the sidebar: name, profile and theme, with the window already showing
-//  the theme. Open while `BrowserWindowState.spaceDraftTheme` is set.
+//  Create a Space, in the sidebar: name and profile. Open while
+//  `BrowserWindowState.spaceDraftTheme` is set; spaces have no colours of their own
+//  (owner, 2026-12-12), so the draft theme is only the flag.
 //
 
 import SwiftUI
@@ -27,16 +28,9 @@ struct SpaceCreationSidebar: View {
     @State private var loginsFrom: UUID?
     /// For a new profile: the extension set it syncs with; nil is Separate.
     @State private var extensionsFrom: UUID?
-    @State private var showThemeEditor = false
     @FocusState private var nameFocused: Bool
 
     private let cardSize = CGSize(width: 44, height: 56)
-
-    private var theme: SpaceTheme { windowState.spaceDraftTheme ?? SpaceTheme(points: [.center]) }
-
-    private var draftTheme: Binding<SpaceTheme> {
-        Binding(get: { theme }, set: { windowState.spaceDraftTheme = $0 })
-    }
 
     var body: some View {
         VStack(spacing: NookDesign.Spacing.lg) {
@@ -47,7 +41,6 @@ struct SpaceCreationSidebar: View {
             nameField
             profileRow
             if loginsFrom == nil, tabs.profiles.count > 0 { extensionsRow }
-            themeRow
 
             Spacer(minLength: 0)
 
@@ -58,7 +51,7 @@ struct SpaceCreationSidebar: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: NookDesign.Size.row + NookDesign.Spacing.xs)
                 }
-                .buttonStyle(CreateButtonStyle(fill: accent, darkText: accentRGB.luminance > 0.45))
+                .buttonStyle(CreateButtonStyle(fill: NookDesign.Surface.accent, darkText: false))
                 .keyboardShortcut(.defaultAction)
 
                 Button("Cancel", action: cancel)
@@ -81,15 +74,13 @@ struct SpaceCreationSidebar: View {
 
     // MARK: - Header
 
-    /// Three cards fanned out in the theme's colors, the way spaces stack in the switcher.
+    /// Three cards fanned out, the way spaces stack in the switcher.
     private var header: some View {
         VStack(spacing: NookDesign.Spacing.md) {
             ZStack {
-                // Back cards in the theme's first and last color, a neutral card in front.
-                let cards = [theme.points[0], .center, theme.points[theme.points.count - 1]]
                 ForEach(0..<3, id: \.self) { index in
                     NookDesign.Radius.shape(NookDesign.Radius.md)
-                        .fill(Color(hex: SpaceTheme.swatchColor(cards[index]).hex))
+                        .fill(index == 1 ? NookDesign.Surface.raised : NookDesign.Surface.sheet)
                         .overlay(NookDesign.Radius.shape(NookDesign.Radius.md).strokeBorder(NookDesign.Surface.hairline))
                         .frame(width: cardSize.width, height: cardSize.height)
                         .rotationEffect(.degrees(Double(index - 1) * 12))
@@ -99,7 +90,6 @@ struct SpaceCreationSidebar: View {
                 }
             }
             .frame(height: cardSize.height + NookDesign.Spacing.lg)
-            .animation(NookDesign.Motion.standard, value: theme.points)
 
             Text("Create a Space")
                 .font(NookDesign.Font.titleLarge)
@@ -116,7 +106,7 @@ struct SpaceCreationSidebar: View {
         HStack(spacing: NookDesign.Spacing.sm) {
             Button { showIconPicker = true } label: {
                 SpaceIcon(icon)
-                    .foregroundStyle(icon.isEmpty ? Color(hex: SpaceTheme.accentColor(theme.points[0]).hex) : .secondary)
+                    .foregroundStyle(.secondary)
                     .frame(width: NookDesign.Size.iconButton, height: NookDesign.Size.iconButton)
             }
             .buttonStyle(.plain)
@@ -193,59 +183,27 @@ struct SpaceCreationSidebar: View {
         return tabs.profiles.first { $0.spaceIDs.contains(loginsFrom) }?.name ?? "New Profile"
     }
 
-    private var themeRow: some View {
-        Button {
-            showThemeEditor = true
-        } label: {
-            HStack(spacing: NookDesign.Spacing.sm) {
-                Image(systemName: "paintbrush.pointed")
-                    .foregroundStyle(.secondary)
-                Text("Choose a Theme")
-                Spacer(minLength: 0)
-                Circle()
-                    .fill(accent)
-                    .frame(width: NookDesign.Spacing.lg, height: NookDesign.Spacing.lg)
-            }
-            .font(NookDesign.Font.body)
-            .padding(.horizontal, NookDesign.Spacing.rowPadding)
-            .frame(height: NookDesign.Size.row + NookDesign.Spacing.xs)
-            .contentShape(NookDesign.Radius.shape(NookDesign.Radius.md))
-        }
-        .buttonStyle(.plain)
-        .nookControlSurface(in: NookDesign.Radius.shape(NookDesign.Radius.md))
-        .popover(isPresented: $showThemeEditor, arrowEdge: .trailing) {
-            SpaceThemePanel(theme: draftTheme)
-        }
-    }
-
-    private var accentRGB: ThemeRGB { SpaceTheme.accentColor(theme.points[0]) }
-    private var accent: Color { Color(hex: accentRGB.hex) }
-
     // MARK: - Actions
 
     private func create() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let theme = self.theme
         guard let spaceID = tabs.createSpace(
             name: trimmed.isEmpty ? "New Space" : trimmed,
             icon: icon,
-            accentHex: SpaceTheme.accentColor(theme.points[0]).hex,
+            accentHex: SpaceRecord.neutralAccentHex,
             after: tabs.orderedSpaces.last { !$0.isAgent }?.id,
             sharingLoginsWith: loginsFrom
         ) else { return }
-        tabs.setTheme(theme, forSpace: spaceID)
         if loginsFrom == nil, let profile = tabs.tree.dataStoreID(for: spaceID),
            extensionsFrom != ExtensionSetRegistry.shared.defaultSetID {
             actions?.setExtensionSet(ofProfile: profile, to: extensionsFrom)
         }
-        withAnimation(NookDesign.Motion.standard) {
-            windowState.spaceDraftTheme = nil
-            tabs.setSpace(spaceID, in: windowState)
-        }
+        windowState.spaceDraftTheme = nil
+        tabs.setSpace(spaceID, in: windowState)
     }
 
     private func cancel() {
-        withAnimation(NookDesign.Motion.standard) { windowState.spaceDraftTheme = nil }
+        windowState.spaceDraftTheme = nil
     }
 }
 
@@ -257,7 +215,5 @@ private struct CreateButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(darkText ? Color.black : Color.white)
             .background(fill.opacity(configuration.isPressed ? 0.85 : 1), in: NookDesign.Radius.shape(NookDesign.Radius.md))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(NookDesign.Motion.quick, value: configuration.isPressed)
     }
 }

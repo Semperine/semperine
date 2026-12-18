@@ -28,8 +28,10 @@ struct ExtensionLibraryOverlay: View {
     @Environment(BrowserWindowState.self) private var windowState
     @State private var isShowingMoreMenu = false
     @State private var appeared = false
+    /// The panel's own height, measured, so it is never taller than its rows.
+    @State private var contentHeight: CGFloat = 0
 
-    private let menuWidth: CGFloat = 300
+    private let menuWidth: CGFloat = 320
     private let gap: CGFloat = 10
     private let notchWidth: CGFloat = 18
     private let notchHeight: CGFloat = 8
@@ -40,39 +42,46 @@ struct ExtensionLibraryOverlay: View {
                let settings = browserManager.nookSettings,
                let anchor {
                 let buttonFrame = proxy[anchor]
+                // From the address field it drops down; a button on the bottom edge opens it upward.
+                let opensDown = buttonFrame.midY < proxy.size.height / 2
 
-                ZStack(alignment: .bottomLeading) {
+                ZStack(alignment: opensDown ? .topLeading : .bottomLeading) {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture { close() }
 
-                    HStack(alignment: .bottom, spacing: gap) {
-                        ExtensionLibraryView(
-                            browserManager: browserManager,
-                            windowState: windowState,
-                            settings: settings,
-                            onDismiss: { close() },
-                            onShowMoreMenu: { isShowingMoreMenu.toggle() }
-                        )
-                        .frame(width: menuWidth)
+                    // No taller than the window leaves room for: a short window scrolls the
+                    // panel rather than cutting off its last rows.
+                    let room = opensDown ? proxy.size.height - buttonFrame.maxY - gap * 2 : buttonFrame.minY - gap * 2
+                    let library = ExtensionLibraryView(
+                        browserManager: browserManager,
+                        windowState: windowState,
+                        settings: settings,
+                        onDismiss: { close() },
+                        onShowMoreMenu: { isShowingMoreMenu.toggle() }
+                    )
+                    HStack(alignment: opensDown ? .top : .bottom, spacing: gap) {
+                        // As tall as what it holds (owner, 2026-12-15: a frame with only a
+                        // maximum took the whole room and left blank space above and below).
+                        let cap = max(room, 200)
+                        ScrollView(.vertical) {
+                            library
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                        }
+                        .scrollIndicators(.never)
+                        .scrollDisabled(contentHeight <= cap)
+                        .frame(width: menuWidth, height: contentHeight > 0 ? min(contentHeight, cap) : 1)
+                        .opacity(contentHeight > 0 ? 1 : 0)
                         .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.xl))
-                        // Arc's notch, pointing down at the button the panel came from.
-                        .overlay(alignment: .bottomLeading) {
+                        // Arc's notch, pointing at the button the panel came from.
+                        .overlay(alignment: opensDown ? .topLeading : .bottomLeading) {
                             PanelNotch()
-                                .fill(NookDesign.Surface.raised)
+                                .fill(NookDesign.Surface.ground(private: windowState.isIncognito))
                                 .frame(width: notchWidth, height: notchHeight)
-                                .rotationEffect(.degrees(180))
+                                .rotationEffect(.degrees(opensDown ? 0 : 180))
                                 .offset(x: buttonFrame.midX - originX(buttonFrame: buttonFrame, container: proxy.size) - notchWidth / 2,
-                                        y: notchHeight - 1)
+                                        y: opensDown ? -(notchHeight - 1) : notchHeight - 1)
                         }
-                        // Grows out of the button rather than appearing whole.
-                        .scaleEffect(appeared ? 1 : 0.88, anchor: UnitPoint(
-                            x: (buttonFrame.midX - originX(buttonFrame: buttonFrame, container: proxy.size)) / menuWidth, y: 1))
-                        .opacity(appeared ? 1 : 0)
-                        .onAppear {
-                            withAnimation(.interpolatingSpring(Spring(response: 0.3, dampingRatio: 0.86))) { appeared = true }
-                        }
-                        .onDisappear { appeared = false }
 
                         if isShowingMoreMenu {
                             MoreMenuView(
@@ -81,20 +90,26 @@ struct ExtensionLibraryOverlay: View {
                                 onDismiss: { isShowingMoreMenu = false }
                             )
                             .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.lg))
-                            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomLeading)))
                         }
                     }
-                    .fixedSize()
+                    .fixedSize(horizontal: true, vertical: false)
+                    // Grows out of the button, smooth but quick, as the sidebar slides (owner,
+                    // 2026-12-14: at once felt abrupt for it); it fades out the same way.
+                    .scaleEffect(appeared ? 1 : 0.94, anchor: UnitPoint(
+                        x: (buttonFrame.midX - originX(buttonFrame: buttonFrame, container: proxy.size)) / menuWidth,
+                        y: opensDown ? 0 : 1))
+                    .opacity(appeared ? 1 : 0)
+                    .onAppear { withAnimation(NookDesign.Motion.standard) { appeared = true } }
+                    .onDisappear { appeared = false }
                     .offset(x: originX(buttonFrame: buttonFrame, container: proxy.size),
-                            // The button sits on the sidebar's bottom edge, so the panel opens upward.
-                            y: -(proxy.size.height - buttonFrame.minY + gap))
+                            y: opensDown ? buttonFrame.maxY + gap : -(proxy.size.height - buttonFrame.minY + gap))
                 }
-                .animation(NookDesign.Motion.quick, value: isShowingMoreMenu)
                 .transition(.opacity)
                 .onExitCommand { close() }
                 .onChange(of: windowState.selectedItemID) { _, _ in close() }
             }
         }
+        .animation(NookDesign.Motion.standard, value: windowState.isExtensionLibraryVisible)
         .ignoresSafeArea()
     }
 
@@ -109,9 +124,8 @@ struct ExtensionLibraryOverlay: View {
 
     private func close() {
         isShowingMoreMenu = false
-        withAnimation(.interpolatingSpring(Spring(response: 0.25, dampingRatio: 1))) {
-            windowState.isExtensionLibraryVisible = false
-        }
+        // Fades on the overlay's own animation, as it opened.
+        windowState.isExtensionLibraryVisible = false
     }
 }
 

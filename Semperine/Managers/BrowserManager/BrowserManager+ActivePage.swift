@@ -5,6 +5,7 @@
 //
 
 import AppKit
+import NookWeb
 import SwiftUI
 import WebKit
 
@@ -99,17 +100,12 @@ extension BrowserManager {
     }
 
     /// An Escape the page left alone (`EscapeKey`). Closes the innermost thing the window shows:
-    /// a page's own full screen, then Peek, then the find bar. The window itself stays as it is.
+    /// a page's own full screen, then the find bar. The window itself stays as it is.
     func escapePressed(in nsWindow: NSWindow) {
         guard let state = windowRegistry?.windows.values.first(where: { $0.window === nsWindow }) else { return }
-        let peek = peekManager.windowId == state.id ? peekManager.page : nil
-        let shown = [peek, tabs.selectedSession(in: state)]
-            + [splitManager.leftTabId(for: state.id), splitManager.rightTabId(for: state.id)].map { $0.flatMap(tabs.session(for:)) }
-        if let view = shown.compactMap({ $0?.webView }).first(where: { $0.fullscreenState != .notInFullscreen }) {
+        if let view = tabs.selectedSession(in: state)?.webView, view.fullscreenState != .notInFullscreen {
             // In Nook's own world, where a page cannot replace exitFullscreen with a no-op.
             view.evaluateJavaScript("document.exitFullscreen()", in: nil, in: .defaultClient) { _ in }
-        } else if peek != nil {
-            peekManager.dismissPeek()
         } else if findManager.isFindBarVisible {
             findManager.hideFindBar()
         } else {
@@ -138,13 +134,18 @@ extension BrowserManager {
     }
 
     // MARK: - URL Utilities
-    /// Copies the URL of the page in front: a key mini window's page, Peek while it shows, else the
-    /// active window's selected page (which follows the last split pane clicked).
+    /// Copies the URL of the page in front: a key mini window's page, else the active window's
+    /// selected page.
+    /// Every tab of the window's space but the one in front, as the sidebar's Close Other Tabs.
+    func closeOtherTabs(in windowState: BrowserWindowState) {
+        guard let spaceID = windowState.spaceID, let selected = windowState.selectedItemID else { return }
+        tabs.tabsToClear(in: spaceID, keeping: [selected]).forEach(tabs.remove)
+    }
+
     func copyCurrentURL() {
         let state = windowRegistry?.activeWindow
         let mini = (NSApp.keyWindow as? MiniBrowserWindow)?.page
-        let peek = state.flatMap { peekManager.windowId == $0.id ? peekManager.page : nil }
-        guard let page = mini ?? peek ?? tabs.activeWindowSession else { return }
+        guard let page = mini ?? tabs.activeWindowSession else { return }
 
         NSPasteboard.general.setString(page.addressForSharing.absoluteString, localOnly: page.isPrivate)
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .drawCompleted)
@@ -161,6 +162,12 @@ extension BrowserManager {
     }
 
     // MARK: - Web Inspector
+    /// Ura on the page in front: what it is built on and what type it sets.
+    func toggleUra() {
+        guard let session = tabs.activeWindowSession else { return NSSound.beep() }
+        Ura.shared.toggle(in: session.activeWebView)
+    }
+
     func openWebInspector() {
         guard let currentTab = tabs.activeWindowSession else {
             #if DEBUG
@@ -205,6 +212,7 @@ extension BrowserManager {
     func togglePinCurrentTab() {
         guard let window = windowRegistry?.activeWindow, window.window?.attachedSheet == nil,
               NSApp.keyWindow === window.window, let id = window.selectedItemID else { return }
+        // Pinned tabs sit above the line and sync (owner, 2026-12-15).
         switch tabs.section(of: id) {
         case .tabs:
             if let spaceID = tabs.spaceID(of: id) ?? window.spaceID { tabs.pin(id, to: .pinned(spaceID: spaceID)) }

@@ -80,7 +80,6 @@ public enum NookDesign {
     public enum Chrome {
         /// Window inset around web content (20px on Retina).
         public static let pageInset: CGFloat = 10
-        public static let splitGap: CGFloat = pageInset
     }
 
     // MARK: - Size
@@ -166,20 +165,30 @@ public enum NookDesign {
     /// Sidebar tab cards. Keep these separate from general chrome/control sizing.
     public enum Tab {
         #if os(iOS)
-        public static let height: CGFloat = 58
+        // A tad more compact (owner, 2026-12-15: rows and the current tab's plate "a bit too
+        // big"); it was 58 with an 18 pt corner and an 18 pt title.
+        public static let height: CGFloat = 50
         #else
         // The phone's row at pointer size: the same proportions of height, corner, icon and
         // type (58, 18, 22 and 18 there), so a tab reads as the same object on both.
-        public static let height: CGFloat = 36
+        public static let height: CGFloat = 40   // 36 until the minimal sidebar (owner, 2026-12-13)
         #endif
         public static let verticalInset: CGFloat = 1
         public static let stride: CGFloat = height + verticalInset * 2
         #if os(iOS)
-        public static let radius: CGFloat = 18
+        public static let radius: CGFloat = 15
         #else
         public static let radius: CGFloat = 11
         #endif
-        public static let font = NookDesign.Font.body          // tab title: semibold on both
+        #if os(iOS)
+        public static let font = NookDesign.Font.allo(17, weight: .semibold)  // tab title, a point under the body
+        #else
+        /// Medium, a step lighter than the rest of the chrome, so a column of titles reads
+        /// quietly (owner, 2026-12-13: "too many conflicting… tones of white").
+        public static let font = NookDesign.Font.allo(15, weight: .medium) // a size up, big and calm (owner, 2026-12-13)
+        /// Titles of tabs other than the current one sit a step back; the current one is whole.
+        public static let restingTitleOpacity: Double = 0.72
+        #endif
 
         public static let pressScale: CGFloat = 0.985
         public static let dragScale: CGFloat = 1.025
@@ -270,17 +279,21 @@ public enum NookDesign {
         public static let tabClose = Animation.easeOut(duration: tabCloseDuration)
         public static let tabLandingDuration: TimeInterval = 0.10
         public static let quick = Animation.easeOut(duration: 0.12)      // hover, press
-        /// A highlight under the pointer shows at once; only leaving fades.
-        public static func hover(_ isOn: Bool) -> Animation? { isOn ? nil : quick }
+        /// A highlight under the pointer shows and leaves at once (owner, 2026-12-14: "Instant
+        /// transition, I hate seeing it take a second to show stuff"); leaving faded until then.
+        public static func hover(_ isOn: Bool) -> Animation? { nil }
         public static let standardDuration: TimeInterval = 0.22          // `standard`, for AppKit animations
         public static let standard = Animation.smooth(duration: standardDuration)    // selection, reveal, fold
+        /// A folder opening or closing, on both apps: quick but smooth (owner, 2026-12-15:
+        /// "Folders need to have a quick but smooth transition to open and close"; instant from
+        /// 2026-12-14 until then). The rows below slide, the folder's own rows fade.
+        public static let fold = Animation.smooth(duration: 0.2)
         /// The phone's chrome: quick, with a little overshoot. Bars, folds, tiles, the page stepping back.
         public static let bouncy = Animation.spring(response: 0.32, dampingFraction: 0.86)
         public static let press = Animation.spring(response: 0.22, dampingFraction: 0.78)   // a control under the finger
         public static let pulseDuration: TimeInterval = 0.5              // one fade of `nookPulse`, down or back up
         public static let pulse = Animation.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)
         public static let pulseDim: Double = 0.4                          // opacity at the bottom of a pulse
-        public static let flight = Animation.easeIn(duration: 0.6)       // a download flying from the page to its button
         public static let spring = Animation.snappy(duration: 0.3)      // palette, dialog, toast, drag reorder, gesture-tracked motion
         public static let pageSettle = Animation.spring(response: 0.25, dampingFraction: 1)  // the space pager's settle, so the dots land with the pages
         public static let librarySpring = Spring(response: 0.25, dampingRatio: 1)   // library open, close and release, the pager's spring
@@ -300,8 +313,19 @@ public enum NookDesign {
         public static let fillPressed = ink.opacity(0.08)
         #else
         public static let fill = Color.primary.opacity(0.045)           // hover, idle tile
-        public static let fillPressed = Color.primary.opacity(0.08)
+        /// The address capsule, round buttons and tiles: in dark, `plateTint` rather than white,
+        /// which read as a flat grey on the blue-grey chrome (owner, 2026-12-12: "make the
+        /// regular dark mode tabs less gray too"); black over the light ground.
+        public static let fillPressed = Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: plateTint.red, green: plateTint.green, blue: plateTint.blue, alpha: 0.09)
+                : UIColor.black.withAlphaComponent(0.08)
+        })
         #endif
+        /// What the chosen tab's plate and the pressed fills lay over dark chrome, on both apps:
+        /// a pale blue, so they come out a darker, bluer step of the ground instead of the mid
+        /// grey white made.
+        public static let plateTint = (red: 0.75, green: 0.80, blue: 1.0)
         public static let tintOpacity: Double = 0.18                       // accent-tinted control: chosen chip, own chat message
         public static let mediaScrim = Color.black.opacity(0.35)           // controls over video
         #if os(macOS)
@@ -325,11 +349,6 @@ public enum NookDesign {
         /// Destructive action fill. Kept at the value the dialog buttons shipped with.
         public static let danger = Color(hex: "#F60000")
         public static let scrim = Color.black.opacity(0.4)                 // modal dimming behind a dialog
-        /// A Mac private window's chrome while the app is light: the private navy laid over it,
-        /// nearly solid. While the app is dark it is pure black instead (`privateChrome` in
-        /// NookUI; owner, 2026-12-08: navy on the dark appearance read as barely different).
-        /// The window is dark while private, as the phone is.
-        public static let privateTint = privateBar.opacity(0.85)
 
         // MARK: Shared with the phone
         // The Mac and the phone read these same values, so a change here changes both apps.
@@ -352,24 +371,51 @@ public enum NookDesign {
         /// system's blue turned a hair toward green. Kept in step with each app's AccentColor
         /// asset. On the phone, chosen buttons wear the whole film instead.
         public static let accent = appearance(light: (0, 0.518, 0.960), dark: (0.039, 0.573, 0.980))
-        /// The app's chrome: the phone's bar docked at the foot of the screen, a step above the
-        /// sheets, and the Mac's sidebar and window frame when a space has no theme of its own.
-        /// Light grey, or the cool blue-grey in dark.
-        public static let bar = appearance(light: (0.945, 0.945, 0.962), dark: (0.094, 0.112, 0.142))
+        // Two steps, both neutral with a slight lean toward the accent's blue (owner,
+        // 2026-12-12: "neutral with a slight tint of the blue, make sure its all matching and
+        // not like random things being more black"). `ground` is everything the app stands on;
+        // `raised` is anything that sits on it. No surface of the app's own is darker than
+        // `ground`, except private browsing's.
+
+        /// The one ground: the phone's bar and sheets, the Mac's sidebar, window, Settings and
+        /// menus. Light grey, or a dark grey leaning a little blue.
+        public static let ground = appearance(light: (0.941, 0.945, 0.957), dark: (0.098, 0.106, 0.125))
+        /// The app's chrome: the phone's bar docked at the foot of the screen and the Mac's
+        /// sidebar and window frame. The ground itself.
+        public static let bar = ground
         /// Floating cards, the chosen row of a set, an active tile: one clear step up from the
-        /// ground, white in light. The phone's value, now the Mac's too (it was AppKit's
-        /// neutral control background there).
-        public static let raised = appearance(light: (1, 1, 1), dark: (0.106, 0.126, 0.158))
-        /// A sheet's own background, between the page behind it and the cards on it: the
-        /// phone's sheets and the Mac's Settings window.
-        public static let sheet = appearance(light: (0.941, 0.941, 0.965), dark: (0.043, 0.055, 0.078))
-        /// Private browsing's ground: a deep navy, near black but leaning toward the accent, so
-        /// it is softer than pure black in light mode and still apart from the dark blue-grey.
-        /// The same in either appearance: private is always dark.
-        public static let privateGround = Color(red: 0.020, green: 0.039, blue: 0.106)
-        /// Private browsing's bar and Menu on the phone, and a private window's chrome on the
-        /// Mac: a step up from its ground.
-        public static let privateBar = Color(red: 0.055, green: 0.090, blue: 0.188)
+        /// ground, white in light.
+        public static let raised = appearance(light: (1, 1, 1), dark: (0.137, 0.147, 0.170))
+        /// A sheet's own background, under the cards on it: the phone's sheets and the Mac's
+        /// Settings window and menus. The ground itself.
+        public static let sheet = ground
+        /// Private browsing's ground on both apps: near black with the slightest trace of blue
+        /// (owner, 2026-12-12: the navy was "wayyyyy too bright blue… basically black on private
+        /// with the slightest blue tint", then "make the phone's private tabs near black too").
+        /// The same in either appearance: private is always dark. A Mac private window's chrome.
+        public static let privateGround = Color(red: 0.039, green: 0.043, blue: 0.059)
+        /// Private browsing's bar and Menu on the phone, and a card in a Mac private window (the
+        /// palette, the address list, the page menu's cards): one step up from its ground.
+        public static let privateBar = Color(red: 0.082, green: 0.088, blue: 0.110)
+        /// The Mac's names for the same two.
+        public static let privateWindow = privateGround
+        public static let privateRaised = privateBar
+        /// What sits on private chrome: the current tab's plate, the address capsule, round
+        /// buttons and tiles. One more step of the same blue-black, in place of the white
+        /// overlays, which read as flat mid grey on near black (owner, 2026-12-12: "the tabs
+        /// color is still too light and gray in dark mode").
+        public static let privatePlate = Color(red: 0.125, green: 0.133, blue: 0.165)
+        /// The selected plate and the pressed fill, or `privatePlate` in private browsing.
+        public static func selection(private isPrivate: Bool) -> Color { isPrivate ? privatePlate : selection }
+        public static func fillPressed(private isPrivate: Bool) -> Color { isPrivate ? privatePlate : fillPressed }
+        /// The hover fill, or a half step toward the plate in private browsing, so a hovered row
+        /// stays blue-black rather than the white overlay's flat grey.
+        public static let privateHover = Color(red: 0.104, green: 0.110, blue: 0.138)
+        public static func fill(private isPrivate: Bool) -> Color { isPrivate ? privateHover : fill }
+
+        /// The ground and the card colour for a Mac window, private or not.
+        public static func ground(private isPrivate: Bool) -> Color { isPrivate ? privateWindow : ground }
+        public static func raised(private isPrivate: Bool) -> Color { isPrivate ? privateRaised : raised }
 
         /// The neutral accent a private window's chrome uses in place of a space's. Keep in step
         /// with `SpaceGradient.incognito`, which is the persisted form of the same color.
@@ -400,28 +446,30 @@ public enum NookDesign {
                 ? NSColor(srgbRed: 0.91, green: 0.94, blue: 1.0, alpha: 1)
                 : NSColor(srgbRed: 0.07, green: 0.09, blue: 0.15, alpha: 1)
         })
-        /// The system's in light; in dark the phone's near black with a trace of blue.
-        public static let windowBackground = Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor(srgbRed: 0.035, green: 0.047, blue: 0.066, alpha: 1) : .windowBackgroundColor
-        })
-        /// Link preview cards: near black in dark appearance and white in light, as Arc's are, so
-        /// the photo and text pop instead of sitting on a gray card.
-        public static let previewCard = Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.06, alpha: 1) : .white
-        })
-        /// The chosen row, as Arc draws it: white laid over the space's color, soft in dark
-        /// appearance and near solid in light, so the tint still shows through.
+        /// Behind pages and around them: the ground, so nothing is blacker than the chrome.
+        public static let windowBackground = ground
+        /// The page frame's own ground, under a page and in place of one (an error, History, a
+        /// page open in another window): one step up from the sidebar, so the frame never melts
+        /// into it in dark mode (owner, 2026-12-13: "the sidebar in dark mode needs to be a
+        /// different color than the base background color when there's an error"). White in light.
+        public static let pageBackground = raised
+        /// The page frame, or the private card colour in a private window.
+        public static func pageBackground(private isPrivate: Bool) -> Color { raised(private: isPrivate) }
+        /// Link preview cards: a raised card, as every other card is.
+        public static let previewCard = raised
+        /// The chosen row and the address field: the ink laid over the ground, so they carry
+        /// the same trace of blue as the ground and the text (plain white read as a neutral grey
+        /// apart from the rest; owner, 2026-12-12). White in light, as the raised cards are.
         public static let selection = Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor.white.withAlphaComponent(0.14)
-                : NSColor.white.withAlphaComponent(0.72)
+                ? NSColor(srgbRed: plateTint.red, green: plateTint.green, blue: plateTint.blue, alpha: 0.09)
+                : NSColor.white.withAlphaComponent(0.85)
         })
         #else
-        // The phone's dark appearance is a near black with a trace of indigo, and cards one
-        // clear step up from it. Light appearance keeps the system's.
+        // The phone's dark appearance is the ground, and cards one clear step up from it.
+        // Light appearance keeps the system's white under pages.
         public static let windowBackground = Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(red: 0.035, green: 0.047, blue: 0.066, alpha: 1) : .systemBackground
+            traits.userInterfaceStyle == .dark ? UIColor(red: 0.098, green: 0.106, blue: 0.125, alpha: 1) : .systemBackground
         })
         /// A bubble's film as a fill: pale, many-coloured, light enough for a dark glyph.
         public static let film = LinearGradient(
@@ -429,9 +477,24 @@ public enum NookDesign {
             startPoint: .topLeading, endPoint: .bottomTrailing)
         /// What shows around the page when it steps back for typing.
         public static let backdrop = Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(red: 0.035, green: 0.047, blue: 0.066, alpha: 1) : UIColor(red: 0.872, green: 0.872, blue: 0.892, alpha: 1)
+            traits.userInterfaceStyle == .dark ? UIColor(red: 0.098, green: 0.106, blue: 0.125, alpha: 1) : UIColor(red: 0.872, green: 0.876, blue: 0.892, alpha: 1)
         })
-        public static let selection = Color.primary.opacity(0.1)
+        /// The chosen tab's plate: `plateTint` in dark, as on the Mac; white over the light ground,
+        /// as the Mac's is (it was a grey overlay until 2026-12-14).
+        public static let selection = Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: plateTint.red, green: plateTint.green, blue: plateTint.blue, alpha: 0.09)
+                : UIColor.white.withAlphaComponent(0.85)
+        })
+        /// A sheet's round header buttons: the pressed fill in dark, white on the light ground, as
+        /// the tiles beside them and the Mac's round buttons are; the private plate when private.
+        public static func roundButton(private isPrivate: Bool) -> Color {
+            isPrivate ? privatePlate : Color(uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(red: plateTint.red, green: plateTint.green, blue: plateTint.blue, alpha: 0.09)
+                    : .white
+            })
+        }
         public static let previewCard = Color(uiColor: .systemBackground)
         #endif
 

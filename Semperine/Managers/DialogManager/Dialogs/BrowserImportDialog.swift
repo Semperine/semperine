@@ -25,13 +25,13 @@ struct BrowserImportDialog: DialogPresentable {
         DialogHeader(
             icon: "square.and.arrow.down.on.square",
             title: "Import your essentials",
-            subtitle: "We can import your tabs and folders from Arc."
+            subtitle: "Bring your Arc sidebar with you."
         )
     }
 
     @ViewBuilder
     func dialogContent() -> some View {
-        Text("Brings over tabs, folders, favorites, extensions, Air Traffic Control rules and the last 30 days of archived tabs. Passwords and history stay in Arc.")
+        Text("Your favorites become pinned tabs and your spaces become bookmark folders, in their colours. Today tabs and extensions come too. Passwords and history stay in Arc.")
             .font(NookDesign.Font.body)
             .foregroundStyle(.secondary)
     }

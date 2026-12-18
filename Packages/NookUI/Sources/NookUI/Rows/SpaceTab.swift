@@ -16,6 +16,7 @@ import NookWeb
 
 /// One tab row in the sidebar outline.
 public struct SpaceTab: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let item: Item
     var menuContext: TabMenuContext = .sidebar
     /// A tab with a trail of child tabs draws a chevron that collapses it, as a folder row does.
@@ -33,8 +34,22 @@ public struct SpaceTab: View {
     private let renameState = SidebarRenameState.shared
 
     @Environment(TabsController.self) private var tabs
+    @Environment(\.heldTabSelection) private var heldSelection
+    @Environment(\.tabRowWillSelect) private var willSelect
     private var session: PageSession? { tabs.session(for: item.id) }
     private var isRenaming: Bool { renameState.itemID == item.id }
+
+    /// The close button shows only while the pointer is on its spot, not anywhere on the row
+    /// (owner, 2026-12-14). On the Mac the spot is always there to be found; elsewhere (an iPad
+    /// pointer) it comes with the row's hover, so the phone's rows keep their whole width for taps.
+    private var closeZoneActive: Bool {
+        #if os(macOS)
+        !isRenaming
+        #else
+        isHovering
+        #endif
+    }
+    private var showsClose: Bool { isCloseHovering }
     private var isUnloaded: Bool { session?.isUnloaded ?? true }
 
 
@@ -52,13 +67,13 @@ public struct SpaceTab: View {
     private var trailChevron: some View {
         let isOpen = tabs.isOpen(folder: item.id)
         return Button(action: {
-            withAnimation(NookDesign.Motion.spring) { tabs.toggleFolder(item.id) }
+            var instant = Transaction(); instant.disablesAnimations = true
+            withTransaction(instant) { tabs.toggleFolder(item.id) }
         }) {
             Image(systemName: "chevron.right")
                 .font(.system(size: NookDesign.Size.rowGlyph - 1, weight: .semibold))
                 .foregroundStyle(.tertiary)
                 .rotationEffect(.degrees(isOpen ? 90 : 0))
-                .animation(NookDesign.Motion.standard, value: isOpen)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -80,9 +95,18 @@ public struct SpaceTab: View {
             if selectedOnPress {
                 selectedOnPress = false
             } else if isCurrentTab {
-                startRename(title)
+                // A click on the current tab renamed it far too easily (owner, 2026-12-15): on
+                // the Mac it takes a triple click, or the menu's Rename; on the phone, the hold
+                // menu's Rename, and a tap just goes to the tab.
+                #if os(macOS)
+                if (NSApp.currentEvent?.clickCount ?? 0) >= 3 { startRename(title) }
+                #else
+                willSelect?()
+                tabs.select(item.id, in: windowState)
+                #endif
             } else {
                 if isRenaming { commitRename() }
+                willSelect?()
                 tabs.select(item.id, in: windowState)
             }
         }) {
@@ -95,7 +119,6 @@ public struct SpaceTab: View {
                 if let session, session.hasAudioContent || session.hasPlayingAudio || session.isAudioMuted {
                     Button(action: { session.toggleMute() }) {
                         Image(systemName: session.isAudioMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .contentTransition(.symbolEffect(.replace))
                             .font(.system(size: NookDesign.Size.rowGlyph, weight: .medium))
                             .foregroundStyle(.secondary)
                     }
@@ -129,31 +152,32 @@ public struct SpaceTab: View {
                             label(title)
                                 .font(NookDesign.Tab.font)
                                 .foregroundStyle(.primary)
+                                #if os(macOS)
+                                .opacity(showsAsCurrent || isHovering ? 1 : NookDesign.Tab.restingTitleOpacity)
+                                #endif
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
                                 .id(title)
-                                .transition(.blurReplace)
                         }
-                        // Only a rename animates; a page changing its own title swaps without motion.
-                        .animation(NookDesign.Motion.spring, value: item.customTitle)
-                        // On hover the text ends before the close button.
-                        .nookTrailingFade(reserving: isHovering ? NookDesign.Size.row + (showsReset ? NookDesign.Size.rowButton : 0) : 0)
+                        // A rename, like a page changing its own title, swaps without motion.
+                        // The text ends before the close button while it shows.
+                        .nookTrailingFade(reserving: showsClose ? NookDesign.Tab.height - NookDesign.Spacing.rowPadding + NookDesign.Spacing.xs + (showsReset && isHovering ? NookDesign.Tab.height : 0) : 0)
                         .textSelection(.disabled)
                         .opacity(isUnloaded ? NookDesign.Surface.unloadedOpacity : 1)
                 }
             }
             .overlay(alignment: .trailing) {
-                if isHovering {
+                if closeZoneActive {
                     HStack(spacing: 0) {
-                        // Resets a pinned tab whose page left its pinned URL; sits left of close and fades in with it.
-                        if showsReset {
+                        // Resets a pinned tab whose page left its pinned URL; sits left of close.
+                        if showsReset && isHovering {
                             Button { tabs.resetToHome(item.id) } label: {
                                 Image(systemName: "arrow.uturn.backward")
                                     .font(NookDesign.Font.secondary)
                                     .foregroundStyle(.primary)
-                                    .frame(width: NookDesign.Size.rowButton, height: NookDesign.Size.rowButton)
-                                    .background(isResetHovering ? NookDesign.Surface.fillPressed : Color.clear)
-                                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
+                                    .frame(width: NookDesign.Tab.height, height: NookDesign.Tab.height)
+                                    .background(isResetHovering ? NookDesign.Surface.fillPressed(private: isPrivate) : Color.clear)
+                                    .clipShape(NookDesign.Radius.shape(NookDesign.Tab.radius))
                             }
                             .buttonStyle(.plain)
                             .help("Reset to Pinned URL")
@@ -164,22 +188,33 @@ public struct SpaceTab: View {
                         let useUnload = tabs.isSynced(item.id) && !isUnloaded
                         Button(action: {
                             if useUnload { tabs.unload(item.id) } else { tabs.removeAsking(item.id) }
-                            // The next row slides under the pointer; let it show its close button.
-                            HoverResync.request(after: NookDesign.Motion.tabCloseDuration)
+                            // The next row is under the pointer the next frame; let it show its
+                            // close button (rows close up at once since 2026-12-14).
+                            HoverResync.request(after: 0.03)
                         }) {
                             Image(systemName: useUnload ? "minus" : "xmark")
                                 .font(NookDesign.Font.secondary)
                                 .foregroundColor(.primary)
-                                .frame(width: NookDesign.Size.rowButton, height: NookDesign.Size.rowButton)
-                                .background(isCloseHovering ? NookDesign.Surface.fillPressed : Color.clear)
-                                .clipShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
+                                // A square the row's full height at its right end, the tab's own
+                                // corners, so the spot to click is as large as the tab allows
+                                // (owner, 2026-12-14: "needs to be larger to match the area of the tab").
+                                .frame(width: NookDesign.Tab.height, height: NookDesign.Tab.height)
+                                .background(NookDesign.Surface.fill(private: isPrivate))
+                                .clipShape(NookDesign.Radius.shape(NookDesign.Tab.radius))
+                                // Drawn only while the pointer is on it; the spot still takes the click.
+                                .opacity(showsClose ? 1 : 0)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(PlainButtonStyle())
                         .help(useUnload ? "Unload" : "Close")
                         .onHoverTracking { hovering in
-                            isCloseHovering = hovering
+                            var instant = Transaction()
+                            instant.disablesAnimations = true
+                            withTransaction(instant) { isCloseHovering = hovering }
                         }
                     }
+                    // Out to the row's own edge, past its inner padding.
+                    .padding(.trailing, -NookDesign.Spacing.rowPadding)
                 }
             }
             .padding(.leading, leadingInset)
@@ -192,7 +227,7 @@ public struct SpaceTab: View {
                         .strokeBorder(accentColor, lineWidth: NookDesign.Size.hairlineWidth)
                 }
             }
-            .nookTabSurface(selected: isCurrentTab || isMultiSelected, hovered: isHovering)
+            .nookTabSurface(selected: showsAsCurrent || isMultiSelected, hovered: isHovering)
             // Developer Mode on this tab's site, marked as Arc marks it.
             .overlay {
                 if nookSettings.isDeveloperSite(tabs.currentURL(for: item)?.host) {
@@ -204,8 +239,12 @@ public struct SpaceTab: View {
         .buttonStyle(NookTabButtonStyle(onPress: selectOnPress))
         .padding(.vertical, NookDesign.Tab.verticalInset)
         .onHoverTracking { hovering in
-            withAnimation(NookDesign.Motion.hover(hovering)) {
+            // Instant both ways (owner, 2026-12-14: no waiting to see things).
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
                 isHovering = hovering
+                if !hovering { isCloseHovering = false }
             }
             // Read by the middle-click handler in AppDelegate. Only clear the slot if
             // it still points at this row, so the enter of the next row wins the race
@@ -257,11 +296,17 @@ public struct SpaceTab: View {
         tabs.selectedItemID(in: windowState) == item.id
     }
 
+    /// Whether the row is drawn as the current tab: the list's held selection while it holds
+    /// one (`heldTabSelection`), else the real one.
+    private var showsAsCurrent: Bool {
+        heldSelection.map { $0.id == item.id } ?? isCurrentTab
+    }
+
     /// On the phone a row with no plate sits flush with the list's edge, so a long title shows
     /// more of itself (owner, 2026-12-08); a row with a plate keeps the room inside it.
     private var leadingInset: CGFloat {
         #if os(iOS)
-        return isCurrentTab || isMultiSelected || isRenaming ? NookDesign.Spacing.rowPadding : 0
+        return showsAsCurrent || isMultiSelected || isRenaming ? NookDesign.Spacing.rowPadding : 0
         #else
         return NookDesign.Spacing.rowPadding
         #endif
@@ -275,6 +320,7 @@ public struct SpaceTab: View {
         guard !isCurrentTab, !clickHolds(.command), !clickHolds(.shift) else { return }
         windowState.multiSelection.clear()
         selectedOnPress = true
+        willSelect?()
         tabs.select(item.id, in: windowState)
     }
 
@@ -294,4 +340,20 @@ public struct SpaceTab: View {
             tabs.rename(item.id, name.isEmpty ? nil : name)
         }
     }
+}
+
+/// The phone's tab list closes when a tab is picked, and the pick lands on touch-down. Drawing
+/// it at once moved the plate and the rows' indents while the list slid away (owner,
+/// 2026-12-13: "a weird flash of movement when you tap on a tab… only changes state when the
+/// menu is fully closed"). The list holds the selection it showed and the rows draw that.
+public struct HeldTabSelection: Equatable {
+    public var id: UUID?
+    public init(id: UUID?) { self.id = id }
+}
+
+public extension EnvironmentValues {
+    /// The selection rows draw in place of the real one, while a list holds it.
+    @Entry var heldTabSelection: HeldTabSelection? = nil
+    /// Called by a row just before a tap selects its tab, so a list can hold what it showed.
+    @Entry var tabRowWillSelect: (() -> Void)? = nil
 }

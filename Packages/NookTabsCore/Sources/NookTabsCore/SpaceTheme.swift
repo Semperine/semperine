@@ -175,17 +175,15 @@ public struct SpaceTheme: Codable, Hashable, Sendable {
         let dark = isDark(systemDark: systemDark)
         // Some tint survives at zero intensity, as in Arc, so the slider never reads as off.
         let strength = (0.25 + 0.75 * intensity) * (dimmed ? 0.55 : 1)
-        var stops = points.map { Self.chromeColor($0, dark: dark, strength: strength, tone: tone) }
-        if stops.count == 1 {
-            // One color still reads as a gradient: a touch lighter at the top.
-            let lch = stops[0]
-            stops = [lch.adjusted(dl: 0.025), lch.adjusted(dl: -0.02)]
-        }
+        // One solid colour from the key point (owner, 2026-12-12: gradients and grain were Arc's).
+        // A second or third point left in synced data is ignored; two equal stops keep callers
+        // that read a top and a bottom working.
+        let solid = Self.chromeColor(points[0], dark: dark, strength: strength, tone: tone).rgb
         return Resolved(
-            stops: stops.map(\.rgb),
+            stops: [solid, solid],
             accent: Self.accentColor(points[0]),
             isDark: dark,
-            grain: grain,
+            grain: 0,
             overlay: overlay)
     }
 

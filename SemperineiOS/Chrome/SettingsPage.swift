@@ -26,7 +26,6 @@ struct SettingsPage: View {
     @Environment(TabsController.self) private var tabs
     @Environment(NookSettingsService.self) private var settings
 
-    @AppStorage("phone.twoFingerAddress") private var twoFingerAddress = true
     @AppStorage(BrowserModel.privateLockKey) private var privateLocks = true
     @AppStorage(BrowserModel.privateLifetimeKey) private var privateLifetime = 10
     @AppStorage(BrowserModel.autoClearKey) private var autoClearAfter = -1
@@ -111,7 +110,7 @@ struct SettingsPage: View {
                     if model.privateWindow != nil {
                         SheetRule()
                         button("xmark", "Close Private Tabs", tint: NookDesign.Surface.danger) {
-                            withAnimation(BrowserModel.privateMotion) { model.closePrivate() }
+                            withTransaction(BrowserModel.instant) { model.closePrivate() }
                         }
                     }
                 }
@@ -135,16 +134,9 @@ struct SettingsPage: View {
                         Toggle("Search Suggestions", isOn: $settings.searchSuggestions).labelsHidden()
                     }
                     SheetRule()
-                    SheetRow(symbol: "translate", title: "Translate Automatically") {
-                        Toggle("Translate Automatically", isOn: $settings.translateAutomatically).labelsHidden()
-                    }
-                    SheetRule()
-                    choice("power", "Open With") {
-                        Picker("Open With", selection: $settings.startupLoadMode) {
-                            Text("Last Tab").tag(StartupLoadMode.nothing)
-                            Text("Favorites").tag(StartupLoadMode.favorites)
-                            Text("All Tabs").tag(StartupLoadMode.favoritesAndSpace)
-                        }
+                    // Pages go into the device's first language; the row names it (owner, 2026-12-18).
+                    SheetRow(symbol: "translate", title: "Translate to \(PageSession.translationTargetName)") {
+                        Toggle("Translate to \(PageSession.translationTargetName) Automatically", isOn: $settings.translateAutomatically).labelsHidden()
                     }
                     SheetRule()
                     choice("archivebox.fill", "Tidy Old Tabs") {
@@ -158,18 +150,17 @@ struct SettingsPage: View {
                     }
                 }
 
-                // The bar's own swipes and the double tap for the tabs are always there; this
-                // one is on the page itself and can be turned off.
-                SheetHeader("Gestures")
-                SheetCard {
-                    SheetRow(symbol: "hand.point.up.left", title: "Two Fingers: Search") {
-                        Toggle("Two Fingers: Search", isOn: $twoFingerAddress).labelsHidden()
-                    }
-                }
-
                 SheetHeader("Data")
                 SheetCard {
                     button("clock.arrow.circlepath", "Clear History") { showingClearHistory = true }
+                    SheetRule()
+                    // Caches only: nothing signs out, so it asks nothing (owner, 2026-12-15).
+                    button("trash", "Clear Cache") {
+                        Task {
+                            await tabs.clearCaches()
+                            model.flash("Cache cleared.")
+                        }
+                    }
                     SheetRule()
                     button("flame", "Clear Website Data") { showingClearWebsiteData = true }
                     SheetRule()
@@ -235,7 +226,7 @@ struct SettingsPage: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .toggleStyle(SwitchToggleStyle(tint: NookDesign.Surface.accent))
+        .toggleStyle(NookSwitchToggleStyle(tint: NookDesign.Surface.accent))
         .tint(.secondary)
     }
 

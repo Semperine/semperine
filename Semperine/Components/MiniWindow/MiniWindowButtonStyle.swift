@@ -23,8 +23,6 @@ struct MiniWindowPrimaryButtonStyle: ButtonStyle {
                     .stroke(Color.white.opacity(0.35), lineWidth: 1)
             )
             .nookElevation(configuration.isPressed ? .raised : .floating)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .animation(NookDesign.Motion.quick, value: configuration.isPressed)
     }
 
     private func background(for isPressed: Bool) -> some View {
@@ -58,8 +56,6 @@ struct MiniWindowSuccessButtonStyle: ButtonStyle {
                     .stroke(Color.white.opacity(0.35), lineWidth: 1)
             )
             .nookElevation(configuration.isPressed ? .raised : .floating)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .animation(NookDesign.Motion.quick, value: configuration.isPressed)
     }
 
     private func background(for isPressed: Bool) -> some View {
@@ -93,8 +89,6 @@ struct MiniWindowErrorButtonStyle: ButtonStyle {
                     .stroke(Color.white.opacity(0.35), lineWidth: 1)
             )
             .nookElevation(configuration.isPressed ? .raised : .floating)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-            .animation(NookDesign.Motion.quick, value: configuration.isPressed)
     }
 
     private func background(for isPressed: Bool) -> some View {

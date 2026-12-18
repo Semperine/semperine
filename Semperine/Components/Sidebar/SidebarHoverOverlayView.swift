@@ -25,18 +25,35 @@ struct SidebarHoverOverlayView: View {
     private let verticalInset: CGFloat = NookDesign.Spacing.md
 
     var body: some View {
+        overlay
+            // The bookmarks panel leaves with the sidebar; ⌘B brings the sidebar out to show it.
+            .onChange(of: hoverManager.isOverlayVisible) { _, visible in
+                if !visible, !windowState.isSidebarVisible { windowState.isBookmarksVisible = false }
+            }
+            .onChange(of: windowState.isBookmarksVisible) { _, visible in
+                guard visible, !windowState.isSidebarVisible, !hoverManager.isOverlayVisible else { return }
+                withAnimation(NookDesign.Motion.quick) { hoverManager.isOverlayVisible = true }
+            }
+            // A request to type an address shows the sidebar that holds the field.
+            .onChange(of: commandPalette.addressRequest?.id) { _, id in
+                guard id != nil, !windowState.isSidebarVisible else { return }
+                withAnimation(NookDesign.Motion.quick) { hoverManager.isOverlayVisible = true }
+            }
+    }
+
+    @ViewBuilder
+    private var overlay: some View {
         // Only render overlay plumbing when the real sidebar is collapsed
         if !windowState.isSidebarVisible {
-            ZStack(alignment: nookSettings.sidebarPosition == .left ? .leading : .trailing) {
+            ZStack(alignment: nookSettings.sidebarPosition == .left ? .topLeading : .topTrailing) {
                 // Edge hover hotspot
                 Color.clear
                     .frame(width: hoverManager.triggerWidth)
                     .contentShape(Rectangle())
                     .onHoverTracking { isIn in
                         if isIn && !windowState.isSidebarVisible {
-                            withAnimation(NookDesign.Motion.quick) {
-                                hoverManager.isOverlayVisible = true
-                            }
+                            // Smooth but quick, 0.22 s (owner, 2026-12-14: at once felt wrong for the sidebar; "smooth but still quick").
+                            withAnimation(NookDesign.Motion.quick) { hoverManager.isOverlayVisible = true }
                         }
                         NSCursor.arrow.set()
                     }

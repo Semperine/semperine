@@ -43,7 +43,7 @@ func checkInvariants(_ tree: TabTree, sourceLocation: SourceLocation = #_sourceL
     for item in tree.items.values where item.deletedAt == nil {
         // The parent exists and is a live record.
         switch item.parent {
-        case .favorites(let spaceID), .pinned(let spaceID), .tabs(let spaceID):
+        case .favorites(let spaceID), .pinned(let spaceID), .tabs(let spaceID), .bookmarks(let spaceID):
             #expect(tree.space(spaceID) != nil, "parent space missing", sourceLocation: sourceLocation)
         case .folder(let hostID):
             // A folder, or a tab in the Tabs section holding a tab (a trail).

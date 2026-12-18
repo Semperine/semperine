@@ -35,8 +35,8 @@ struct SafariImportFlow: View {
     var body: some View {
         VStack(spacing: 24) {
             Text("Import from Safari")
-                .font(NookDesign.Font.allo(22, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(NookDesign.Font.display)
+                .foregroundStyle(.primary)
 
             contentView
         }
@@ -97,8 +97,7 @@ struct SafariImportFlow: View {
                 instructionRow(number: "4", text: "Save the zip file anywhere on your Mac")
             }
             .padding(24)
-            .background(.white.opacity(0.1))
-            .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+            .background(NookDesign.Surface.raised, in: NookDesign.Radius.shape(NookDesign.Radius.xl))
 
             VStack(spacing: 12) {
                 ZStack {
@@ -106,36 +105,35 @@ struct SafariImportFlow: View {
                         .strokeBorder(
                             style: StrokeStyle(lineWidth: 2, dash: [8, 4])
                         )
-                        .foregroundStyle(isDropTargeted ? .white : .white.opacity(0.4))
+                        .foregroundStyle(isDropTargeted ? .primary : .tertiary)
                         .background(
                             NookDesign.Radius.shape(NookDesign.Radius.lg)
-                                .fill(isDropTargeted ? .white.opacity(0.15) : .white.opacity(0.05))
+                                .fill(isDropTargeted ? NookDesign.Surface.fillPressed : NookDesign.Surface.fill)
                         )
                         .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
 
                     VStack(spacing: 10) {
                         Image(systemName: "folder.badge.plus")
                             .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(.secondary)
 
                         Text("Drop export here")
                             .font(NookDesign.Font.allo(13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(.primary)
 
                         Text("or")
                             .font(NookDesign.Font.allo(11))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(.secondary)
 
                         Button {
                             openFolderPicker()
                         } label: {
                             Text("Choose Folder")
                                 .font(NookDesign.Font.allo(13, weight: .semibold))
-                                .foregroundStyle(.black)
+                                .foregroundStyle(.white)
                                 .padding(.vertical, 8)
                                 .padding(.horizontal, 16)
-                                .background(.white)
-                                .clipShape(NookDesign.Radius.shape(NookDesign.Radius.md))
+                                .background(NookDesign.Surface.accent, in: Capsule())
                         }
                         .buttonStyle(ScaleButtonStyle())
                     }
@@ -165,9 +163,11 @@ struct SafariImportFlow: View {
             onBack()
         } label: {
             Text("Back")
-                .font(NookDesign.Font.allo(14, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
-                .padding(12)
+                .font(NookDesign.Font.allo(15, weight: .semibold))
+                .foregroundStyle(.primary)
+                .padding(.vertical, 12)
+                .padding(.horizontal, 20)
+                .background(NookDesign.Surface.fillPressed, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -194,8 +194,7 @@ struct SafariImportFlow: View {
                 }
             }
             .padding(20)
-            .background(.white.opacity(0.1))
-            .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+            .background(NookDesign.Surface.raised, in: NookDesign.Radius.shape(NookDesign.Radius.xl))
             .fixedSize(horizontal: true, vertical: true)
 
             HStack(spacing: 12) {
@@ -204,31 +203,32 @@ struct SafariImportFlow: View {
                 } label: {
                     HStack(spacing: 8) {
                         Text("Import")
-                            .font(NookDesign.Font.allo(14, weight: .semibold))
-                            .foregroundStyle(.black)
+                            .font(NookDesign.Font.allo(15, weight: .semibold))
+                            .foregroundStyle(.white)
                         Image(systemName: "return")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.black.opacity(0.8))
+                            .foregroundStyle(.white.opacity(0.85))
                     }
                     .padding(.vertical, 12)
                     .padding(.horizontal, 24)
-                    .background(.white)
-                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+                    .background(NookDesign.Surface.accent, in: Capsule())
                 }
                 .buttonStyle(ScaleButtonStyle())
                 .disabled(!importBookmarks && !importHistory)
 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    withAnimation(.easeInOut(duration: 0.18)) {
                         exportContents = nil
                         errorMessage = nil
                         state = .picking
                     }
                 } label: {
                     Text("Back")
-                        .font(NookDesign.Font.allo(14, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .padding(12)
+                        .font(NookDesign.Font.allo(15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 20)
+                        .background(NookDesign.Surface.fillPressed, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -245,7 +245,7 @@ struct SafariImportFlow: View {
 
             Text("This may take a moment...")
                 .font(NookDesign.Font.allo(14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -265,8 +265,7 @@ struct SafariImportFlow: View {
             }
         }
         .padding(20)
-        .background(.white.opacity(0.1))
-        .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+        .background(NookDesign.Surface.raised, in: NookDesign.Radius.shape(NookDesign.Radius.xl))
         .fixedSize(horizontal: true, vertical: true)
 
         Button {
@@ -274,16 +273,15 @@ struct SafariImportFlow: View {
         } label: {
             HStack(spacing: 8) {
                 Text("Continue")
-                    .font(NookDesign.Font.allo(14, weight: .semibold))
-                    .foregroundStyle(.black)
+                    .font(NookDesign.Font.allo(15, weight: .semibold))
+                    .foregroundStyle(.white)
                 Image(systemName: "return")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.black.opacity(0.8))
+                    .foregroundStyle(.white.opacity(0.85))
             }
             .padding(.vertical, 12)
             .padding(.horizontal, 24)
-            .background(.white)
-            .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+            .background(NookDesign.Surface.accent, in: Capsule())
         }
         .buttonStyle(ScaleButtonStyle())
     }
@@ -295,14 +293,13 @@ struct SafariImportFlow: View {
         HStack(alignment: .top, spacing: 12) {
             Text(number)
                 .font(NookDesign.Font.allo(12, weight: .bold))
-                .foregroundStyle(.black)
+                .foregroundStyle(.white)
                 .frame(width: 24, height: 24)
-                .background(.white)
-                .clipShape(Circle())
+                .background(NookDesign.Surface.accent, in: Capsule())
 
             Text(.init(text))
                 .font(NookDesign.Font.allo(14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
+                .foregroundStyle(.primary)
         }
     }
 
@@ -311,12 +308,12 @@ struct SafariImportFlow: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 14))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(.secondary)
                 .frame(width: 20)
 
             Text(label)
                 .font(NookDesign.Font.allo(14, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
 
             Spacer()
 
@@ -337,7 +334,7 @@ struct SafariImportFlow: View {
 
             Text(label)
                 .font(NookDesign.Font.allo(14, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
         }
     }
 
@@ -376,27 +373,27 @@ struct SafariImportFlow: View {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
               isDirectory.boolValue else {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.easeInOut(duration: 0.18)) {
                 errorMessage = "Please select a folder, not a file."
             }
             return
         }
 
         if let contents = browserManager.importManager.checkSafariExport(at: url) {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.easeInOut(duration: 0.18)) {
                 exportContents = contents
                 errorMessage = nil
                 state = .previewing
             }
         } else {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.easeInOut(duration: 0.18)) {
                 errorMessage = "Not a valid Safari export folder."
             }
         }
     }
 
     private func startImport() {
-        withAnimation(.easeInOut(duration: 0.25)) {
+        withAnimation(.easeInOut(duration: 0.18)) {
             state = .importing
             isLoading = true
         }
@@ -414,7 +411,7 @@ struct SafariImportFlow: View {
                 importedBookmarkCount = importBookmarks ? contents.bookmarkCount : 0
                 importedHistoryCount = importHistory ? contents.historyCount : 0
                 isLoading = false
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.easeInOut(duration: 0.18)) {
                     state = .done
                 }
             }

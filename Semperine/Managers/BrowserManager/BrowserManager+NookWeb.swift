@@ -29,9 +29,7 @@ extension BrowserManager: WebViewProvider {
         webViewCoordinator?.getAllWebViews(for: itemID) ?? []
     }
 
-    /// Every unload comes through here, so a sidebar showing the page lets go of it first.
     func releaseWebViews(for session: PageSession) {
-        exitSidebarPiP(showing: session.itemID)
         webViewCoordinator?.removeAllWebViews(for: session)
     }
 
@@ -65,8 +63,12 @@ extension BrowserManager: PageSessionDelegate {
         return true
     }
 
+    /// No Peek (owner, 2026-12-12: Arc's). An Option-clicked link, or a pinned tab's or
+    /// favorite's link to another site, opens in a new tab beside the one it came from, so the
+    /// pinned page stays where it was.
     func presentPeek(url: URL, from session: PageSession) {
-        peekManager.presentExternalURL(url, from: session)
+        guard let window = tabs.window(for: session) else { return }
+        tabs.open(url: url, in: window, placement: .newTab, from: session.itemID)
     }
 
     func presentPopupWindow(_ session: PageSession) {
@@ -145,12 +147,11 @@ extension BrowserManager: TabEventObserver {
         // The loaded-page budget was only ever reached from startup warming and split view, so
         // opening tabs by hand never checked it and no cap could bind.
         compositorManager.pageActivated(session.itemID)
-        updateSidebarPiP(new: session, previous: previous)
+        updatePictureInPicture(new: session, previous: previous)
     }
 
     func tabClosed(itemID: UUID) {
         ExtensionSetRegistry.shared.loadedManagers.forEach { $0.notifyTabClosed(itemID: itemID) }
-        exitSidebarPiP(showing: itemID)
     }
 
     func tabMoved(itemID: UUID, from oldIndex: Int?, in oldWindow: BrowserWindowState?, pinnedChanged: Bool) {
@@ -176,28 +177,26 @@ extension BrowserManager: TabEventObserver {
         ExtensionSetRegistry.shared.manager(for: session)?.wakeBackgroundWorkers()
     }
 
-    /// Leaving a playing video moves it into the sidebar panel; coming back puts it inline again.
+    /// Leaving a playing video moves it into the system's picture-in-picture window; coming back
+    /// puts it inline again.
     /// Runs before the compositor refreshes, so the outgoing web view is still mounted.
-    private func updateSidebarPiP(new session: PageSession, previous: PageSession?) {
+    private func updatePictureInPicture(new session: PageSession, previous: PageSession?) {
         let windows = Array(windowRegistry?.windows.values ?? [:].values)
         // The window that made the selection: a script or background window is not the key one.
         let active = windowRegistry?.activeWindow
         guard let windowState = active?.selectedItemID == session.itemID ? active
             : windows.first(where: { $0.selectedItemID == session.itemID })
         else { return }
-        // Coming back to a tab brings its video home, from any window's sidebar or from the
-        // system window Nook opened for it.
-        exitSidebarPiP(showing: session.itemID)
+        // Coming back to a tab brings its video home from the system window Nook opened for it.
         PiPManager.shared.leaveAutomatic(session)
 
         guard let previous, nookSettings?.autoPictureInPicture(for: previous.url.host) == true,
             previous.hasPlayingVideo, previous.hasPlayingAudio,
             !previous.isPrivate, !previous.hasPiPActive,
-            // Another window or the other split pane may still be showing it.
+            // Another window may still be showing it.
             !tabs.isVisibleInAnyWindow(previous.itemID),
-            SidebarPiPController.allowsAutomatic(previous.url),
+            PiPManager.allowsAutomatic(previous.url),
             // A video already in picture-in-picture keeps it, and so does one playing in its tab.
-            !windows.contains(where: { $0.sidebarPiPController?.isShowing == true }),
             !tabs.sessions.contains(where: {
                 $0 !== previous && $0 !== session && ($0.hasPiPActive || ($0.hasPlayingVideo && $0.hasPlayingAudio))
             })
@@ -206,51 +205,9 @@ extension BrowserManager: TabEventObserver {
         guard let webView = getWebView(for: previous.itemID, in: windowState.id) ?? previous.assignedWebView
         else { return }
 
-        // No sidebar means nothing to anchor to, so fall back to the system PiP window.
-        guard windowState.isSidebarVisible, let controller = windowState.sidebarPiPController else {
-            PiPManager.shared.enterAutomatically(previous, webView: webView, screened: true)
-            return
-        }
-        controller.enter(session: previous, webView: webView, automatic: true) {
-            PiPManager.shared.enterAutomatically(previous, webView: webView, screened: true)
-        }
-    }
-
-    /// Ends any window's sidebar picture-in-picture of `itemID`.
-    func exitSidebarPiP(showing itemID: UUID) {
-        for window in windowRegistry?.windows.values ?? [:].values {
-            window.sidebarPiPController?.exitIfShowing(itemID)
-        }
-    }
-
-    /// A hidden sidebar has nowhere to dock, so a docked video carries on in the system window.
-    func sidebarPiPSidebarHidden(in windowState: BrowserWindowState) {
-        guard let controller = windowState.sidebarPiPController, controller.isDocked,
-            let session = controller.session, let webView = controller.webView
-        else { return }
-        controller.exit()
-        PiPManager.shared.enterAutomatically(session, webView: webView, screened: false)
-    }
-
-    /// The video follows the focused window, docked or floating, so its drop zone is always here.
-    func moveSidebarPiP(to windowState: BrowserWindowState) {
-        guard !windowState.isIncognito, let target = windowState.sidebarPiPController, !target.isShowing,
-            let source = windowRegistry?.windows.values.compactMap(\.sidebarPiPController)
-                .first(where: { $0 !== target && $0.isShowing }),
-            source.session?.isPrivate == false, source.isReady,
-            source.isFloating || windowState.isSidebarVisible
-        else { return }
-        target.adopt(from: source)
-    }
-
-    /// A closing window takes its pages' views with it, so no controller may keep showing one.
-    func sidebarPiPWindowClosing(_ windowId: UUID) {
-        for window in windowRegistry?.windows.values ?? [:].values {
-            guard let controller = window.sidebarPiPController, let itemID = controller.itemID,
-                window.id == windowId || getWebView(for: itemID, in: windowId) != nil
-            else { continue }
-            controller.exit()
-        }
+        // The system's picture-in-picture window, as Safari does; the video no longer docks in
+        // the sidebar (owner, 2026-12-12: Arc's).
+        PiPManager.shared.enterAutomatically(previous, webView: webView, screened: true)
     }
 
     func nativeController(for session: PageSession) -> WKWebExtensionController? {

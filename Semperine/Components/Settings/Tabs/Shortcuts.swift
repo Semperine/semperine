@@ -8,6 +8,7 @@
 
 import SwiftUI
 import NookDesign
+import NookUI
 
 struct ShortcutsSettingsView: View {
     @State private var searchText = ""
@@ -24,8 +25,6 @@ struct ShortcutsSettingsView: View {
     var body: some View {
         Form {
             Section {
-                SidebarMenuSearchField(prompt: "Search shortcuts...", text: $searchText)
-
                 Toggle("Detect Website Shortcuts", isOn: Binding(
                     get: { WebsiteShortcutProfile.isFeatureEnabled },
                     set: { WebsiteShortcutProfile.isFeatureEnabled = $0 }
@@ -46,15 +45,25 @@ struct ShortcutsSettingsView: View {
             }
 
             Section {
-                HStack {
-                    Spacer()
+                LabeledContent("Every shortcut as it came") {
                     Button("Reset to Defaults") {
                         keyboardShortcutManager.resetToDefaults()
                     }
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
+        // Pinned above the list, not a card of its own (owner, 2026-12-15: tidy Settings). Not
+        // in the title bar: a toolbar there makes this page's title bar taller than the rest.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            SidebarMenuSearchField(prompt: "Search Shortcuts", text: $searchText)
+                .frame(maxWidth: 620)
+                .padding(.horizontal, NookDesign.Spacing.xxxl + NookDesign.Spacing.md)
+                .padding(.top, NookDesign.Spacing.xl)
+                .padding(.bottom, NookDesign.Spacing.sm)
+                .frame(maxWidth: .infinity)
+                .background(NookDesign.Surface.sheet)
+        }
     }
 }
 

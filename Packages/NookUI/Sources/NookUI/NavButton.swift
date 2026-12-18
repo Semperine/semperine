@@ -13,6 +13,7 @@ import NookDesign
 /// Square icon button. Hover shows a fill, press shows a stronger fill and a 0.95 scale.
 /// Pass size: or radius: only where a call site needs a non-default (media controls 24, URL bar and space title 28, space switcher radius lg).
 public struct NookIconButtonStyle: ButtonStyle {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovering = false
 
@@ -43,17 +44,14 @@ public struct NookIconButtonStyle: ButtonStyle {
         .frame(width: size, height: size)
         // A control with nothing to do (back with no history) stays faint but findable.
         .opacity(isEnabled ? 1.0 : dimsUntilHover ? 0.5 : 0.3)
-        .contentTransition(.symbolEffect(.replace.upUp.byLayer, options: .nonRepeating))
-        .scaleEffect(configuration.isPressed && isEnabled ? 0.95 : 1.0)
-        .animation(NookDesign.Motion.quick, value: configuration.isPressed)
         .animation(NookDesign.Motion.hover(isHovering), value: isHovering)
         .onHoverTracking { hovering in isHovering = hovering }
     }
 
     private func fill(isPressed: Bool) -> Color {
         guard isEnabled else { return .clear }
-        if isPressed { return NookDesign.Surface.fillPressed }
-        if isHovering { return NookDesign.Surface.fill }
+        if isPressed { return NookDesign.Surface.fillPressed(private: isPrivate) }
+        if isHovering { return NookDesign.Surface.fill(private: isPrivate) }
         return .clear
     }
 }
@@ -95,9 +93,6 @@ public struct RectNavButtonStyle: ButtonStyle {
             }
             .contentShape(.rect)
             .opacity(isEnabled ? 1.0 : 0.3)
-            .contentTransition(.symbolEffect(.replace.upUp.byLayer, options: .nonRepeating))
-            .scaleEffect(configuration.isPressed && isEnabled ? 0.95 : 1.0)
-            .animation(NookDesign.Motion.quick, value: configuration.isPressed)
             .animation(NookDesign.Motion.hover(isHovering), value: isHovering)
             .onHoverTracking { hovering in
                 isHovering = hovering

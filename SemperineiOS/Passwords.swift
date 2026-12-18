@@ -8,8 +8,8 @@
 //  name and password to `ASCredentialDataManager` (iOS 26.2), which asks the person and
 //  saves to the password manager they chose in Settings. Nothing is kept here.
 //
-//  The system saves for any site only for an app with com.apple.developer.web-browser; until
-//  Apple grants it, the call fails and nothing is shown. Private tabs never offer.
+//  The system saves for any site only for an app with com.apple.developer.web-browser, which
+//  Apple granted in 2026-12. Private tabs never offer.
 //
 
 import AuthenticationServices

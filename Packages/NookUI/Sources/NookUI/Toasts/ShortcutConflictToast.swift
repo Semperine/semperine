@@ -31,32 +31,25 @@ public struct ShortcutConflictToast: View {
     }
 
     public var body: some View {
-        ToastView {
+        ToastView(announcement: "\(shortcut) used by \(websiteName). Press again for \(nookActionName).") {
             HStack(spacing: 10) {
                 // Keyboard icon
                 Image(systemName: "keyboard")
-                    .font(NookDesign.Font.body)
-                    .foregroundStyle(.primary)
-                    .frame(width: 18, height: 18)
-                    .padding(5)
-                    .background(NookDesign.Surface.fill)
-                    .clipShape(NookDesign.Radius.shape(NookDesign.Radius.md))
-                    .overlay {
-                        NookDesign.Radius.shape(NookDesign.Radius.md)
-                            .stroke(NookDesign.Surface.hairline, lineWidth: 1)
-                    }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
                 
                 VStack(alignment: .leading, spacing: 2) {
                     // Title: shortcut key used by website
                     HStack(spacing: 4) {
                         Text(shortcut)
-                            .font(NookDesign.Font.secondary)
+                            .font(NookDesign.Font.allo(14, weight: .medium))
                             .foregroundStyle(.primary)
                         Text("used by")
                             .font(NookDesign.Font.caption)
                             .foregroundStyle(.secondary)
                         Text(websiteName)
-                            .font(NookDesign.Font.secondary)
+                            .font(NookDesign.Font.allo(14, weight: .medium))
                             .foregroundStyle(.primary)
                     }
                     

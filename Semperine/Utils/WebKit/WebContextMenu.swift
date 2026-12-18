@@ -22,7 +22,6 @@ enum WebContextMenuItem {
 
     case linkOpenInNewTab
     case linkOpenInNewWindow
-    case linkOpenInSplitView
     case linkSaveAs
     case linkCopy
 
@@ -68,7 +67,7 @@ enum WebContextMenuItem {
     private static func section(for payload: WebContextMenuPayload) -> [WebContextMenuItem] {
         switch payload {
         case .link:
-            return [.linkOpenInNewTab, .linkOpenInNewWindow, .linkOpenInSplitView, .separator, .linkSaveAs, .linkCopy]
+            return [.linkOpenInNewTab, .linkOpenInNewWindow, .separator, .linkSaveAs, .linkCopy]
         case .image:
             return [.imageOpenInNewTab, .separator, .imageSaveToDownloads, .imageSaveAs, .separator, .imageCopyAddress, .systemImageCopy]
         case .textSelection:
@@ -137,7 +136,6 @@ enum WebContextMenuItem {
         case .linkOpenInNewTab: return "Open Link in New Tab"
         // A new window is a regular one, so a private page leaves it out.
         case .linkOpenInNewWindow: return webView.owningSession?.isPrivate == true ? nil : "Open Link in New Window"
-        case .linkOpenInSplitView: return "Open Link in Split View"
         case .linkSaveAs: return "Save Link As…"
         case .linkCopy: return "Copy Link"
         case .imageOpenInNewTab: return "Open Image in New Tab"
@@ -200,10 +198,6 @@ enum WebContextMenuItem {
         case .linkOpenInNewWindow:
             if let url = payload.linkURL {
                 webView.openLinkInNewWindow(url)
-            }
-        case .linkOpenInSplitView:
-            if let url = payload.linkURL {
-                webView.openLinkInSplitView(url)
             }
         case .linkSaveAs:
             if let url = payload.linkURL {
@@ -301,16 +295,6 @@ extension FocusableWKWebView {
         browserManager.tabs.setSpace(spaceID, in: window)
         if let id = browserManager.tabs.open(url: url, in: window, placement: .newTab), let opener = owningSession?.itemID {
         }
-    }
-
-    /// Opens `url` as a trail child and pairs it with the window's selection.
-    func openLinkInSplitView(_ url: URL) {
-        guard mayOpenLink(url), let browserManager, let session = owningSession,
-              let window = browserManager.tabs.window(for: session),
-              let itemID = browserManager.tabs.open(url: url, in: window, placement: .background, from: session.itemID)
-        else { return }
-        browserManager.splitManager.enterSplit(with: itemID, in: window)
-        window.backgroundOpened.removeAll { $0 == itemID }
     }
 
     /// Downloads `url` with the page's cookies, asking where to save it.

@@ -173,6 +173,8 @@ struct NookApp: App {
 
         // Initialize keyboard shortcut manager
         keyboardShortcutManager.setBrowserManager(browserManager)
+        // The shortcuts picture, once, for everyone (owner, 2026-12-15).
+        KeyboardShortcutsSheet.presentOnce(browserManager)
         browserManager.keyboardShortcutManager = keyboardShortcutManager
         browserManager.tabs.setDeveloperMode(settingsManager.developerModeEnabled)
         browserManager.installDevPickHandler()
@@ -229,13 +231,10 @@ struct NookApp: App {
             [webViewCoordinator, weak browserManager] windowId in
             // Only cleanup if browserManager still exists (it's captured weakly)
             if let browserManager = browserManager {
-                browserManager.sidebarPiPWindowClosing(windowId)
-                if browserManager.peekManager.windowId == windowId { browserManager.peekManager.dismissPeek() }
                 webViewCoordinator.cleanupWindow(windowId, tabs: browserManager.tabs)
                 if let windowState = browserManager.windowRegistry?.windows[windowId] {
                     browserManager.tabs.detach(window: windowState)
                 }
-                browserManager.splitManager.cleanupWindow(windowId)
 
                 // Clean up incognito window if applicable
                 if let windowState = browserManager.windowRegistry?.windows[windowId],

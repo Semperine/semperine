@@ -184,6 +184,7 @@ struct MoreMenuView: View {
 // MARK: - More Menu Item
 
 private struct MoreMenuItem<Trailing: View>: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let icon: String
     let iconColor: Color
     let label: String
@@ -195,12 +196,11 @@ private struct MoreMenuItem<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            // A bare grey glyph, as the phone's rows: no coloured chips.
             Image(systemName: icon)
-                .font(NookDesign.Font.secondary)
-                .foregroundStyle(iconColor)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
                 .frame(width: 26, height: 26)
-                .background(iconColor.opacity(0.12))
-                .clipShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
 
             Text(label)
                 .font(NookDesign.Font.body)
@@ -216,7 +216,7 @@ private struct MoreMenuItem<Trailing: View>: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(isHovering && action != nil ? NookDesign.Surface.fill : Color.clear)
+        .background(isHovering && action != nil ? NookDesign.Surface.fill(private: isPrivate) : Color.clear)
         .clipShape(NookDesign.Radius.shape(NookDesign.Radius.md))
         .contentShape(NookDesign.Radius.shape(NookDesign.Radius.md))
         .onHoverTracking { isHovering = $0 }
@@ -260,10 +260,7 @@ private struct SitePermissionPicker: View {
                 Text(option.label).tag(option)
             }
         }
-        .labelsHidden()
-        .pickerStyle(.menu)
-        .controlSize(.small)
-        .fixedSize()
+        .settingsMenuPill()
         .onAppear {
             let stored = settings.permission(permission, for: host)
             policy = permission == .popups && stored != .allow ? .block : stored

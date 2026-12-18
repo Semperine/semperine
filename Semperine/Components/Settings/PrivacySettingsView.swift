@@ -10,6 +10,7 @@ import SwiftUI
 import WebKit
 
 import NookDesign
+import NookUI
 import NookSettings
 import NookWeb
 
@@ -30,15 +31,17 @@ struct PrivacySettingsView: View {
         @Bindable var settings = nookSettings
 
         Form {
+            SettingsBlockingSection()
+
             Section("Tracking") {
                 scopePicker(
-                    "Enhanced fingerprinting protection",
-                    detail: "Makes it harder for websites to recognize your Mac and follow you around the web. If a site breaks, turn it off in Site Controls until you leave that site.",
+                    "Fingerprinting protection",
+                    detail: "Makes your Mac harder for sites to recognize. If a site breaks, turn it off in its controls.",
                     selection: $settings.enhancedFingerprintingProtection
                 )
                 scopePicker(
                     "Remove tracking from links",
-                    detail: "Removes tracking added to links, so advertisers can't see which link brought you to a site.",
+                    detail: "Strips the tags that tell advertisers which link brought you to a site.",
                     selection: $settings.removeTrackingFromLinks
                 )
                 .onChange(of: nookSettings.removeTrackingFromLinks) {
@@ -46,66 +49,59 @@ struct PrivacySettingsView: View {
                 }
             }
 
-            Section("Security") {
+            Section("Browsing") {
                 settingToggle(
                     "Warn before opening a site over HTTP",
-                    detail: "Semperine always tries HTTPS first. Ask before opening a site that only works over HTTP.",
+                    detail: "Semperine tries HTTPS first and asks before a site that only works without it.",
                     isOn: $settings.warnBeforeHTTP
                 )
-            }
-
-            Section("Search") {
                 settingToggle(
                     "Show search suggestions",
-                    detail: "When Google is your search engine, what you type is sent to Google to suggest searches. Addresses and private windows are never sent.",
+                    detail: "What you type goes to Google when it is your engine. Addresses and private windows never do.",
                     isOn: $settings.searchSuggestions
                 )
-            }
-
-            Section("History") {
                 settingToggle(
-                    "Search page text in history",
-                    detail: "Saves the text of pages you visit on this Mac so history search can find them. Private windows, pages with a password field, and pages that ask not to be stored are skipped.",
-                    isOn: $settings.searchPageTextInHistory
-                )
-                .onChange(of: nookSettings.searchPageTextInHistory) { _, enabled in
-                    if !enabled { browserManager.historyManager.erasePageText() }
-                }
-            }
-
-            Section("Downloads") {
-                settingToggle(
-                    "Ask where to save each file",
-                    detail: "Choose a name and folder for every download. When this is off, files go to your Downloads folder.",
+                    "Ask where to save each download",
+                    detail: "Otherwise files go to your Downloads folder.",
                     isOn: $settings.askWhereToSaveDownloads
                 )
             }
 
+            // As on the phone (owner, 2026-12-13: the cookie and cache pages went; 2026-12-15:
+            // Clear Cache back, beside Clear History, as users expect).
             Section {
-                cookiesRow
-                cacheRow
                 LabeledContent("Browsing history") {
                     Button("Clear History") {
                         clearBrowsingHistory()
                     }
                 }
+                LabeledContent("Cache") {
+                    Button("Clear Cache") {
+                        clearCache()
+                    }
+                    .disabled(isClearing)
+                }
+                LabeledContent("Website data") {
+                    Button("Clear Website Data", role: .destructive) {
+                        clearAllWebsiteData()
+                    }
+                    .disabled(isClearing)
+                }
             } header: {
                 HStack(spacing: NookDesign.Spacing.md) {
-                    Text("Website Data")
+                    Text("Data")
                     if isClearing {
                         ProgressView()
                             .controlSize(.mini)
                     }
                 }
+            } footer: {
+                Text("Clearing the cache keeps you signed in. Clearing website data signs you out of sites, except those in your favorites and pinned tabs.")
+                    .font(NookDesign.Font.caption)
+                    .foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
-        .onAppear {
-            Task {
-                await cookieManager.loadCookies()
-                await cacheManager.loadCacheData()
-            }
-        }
+        .settingsForm()
     }
 
     private func settingToggle(_ title: String, detail: String, isOn: Binding<Bool>) -> some View {
@@ -136,7 +132,7 @@ struct PrivacySettingsView: View {
                 Text(scope.displayName).tag(scope)
             }
         }
-        .labelsHidden()
+        .settingsMenuPill()
     }
 
     private func settingLabel(_ title: String, detail: String) -> some View {
@@ -296,6 +292,15 @@ struct PrivacySettingsView: View {
         }
     }
     
+    private func clearCache() {
+        isClearing = true
+        Task {
+            await browserManager.tabs.clearCaches()
+            await cacheManager.loadCacheData()
+            isClearing = false
+        }
+    }
+
     private func clearBrowsingHistory() {
         browserManager.historyManager.clearAllHistory()
         browserManager.tabs.clearClosedTabs()

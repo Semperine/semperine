@@ -79,8 +79,6 @@ struct NookTextField: View {
                 .stroke(borderColor, lineWidth: borderWidth)
         )
         .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
-        .animation(NookDesign.Motion.quick, value: isFocused)
-        .animation(NookDesign.Motion.quick, value: hasError)
         .accessibilityValue(hasError ? "Error" : "")
         .onAppear {
             guard focusesOnAppear else { return }

@@ -35,7 +35,6 @@ public struct SpaceSeparator: View {
                 .fill(NookDesign.Surface.hairline)
                 .frame(height: NookDesign.Size.hairlineWidth)
                 .padding(.horizontal, NookDesign.Spacing.md)
-                .animation(NookDesign.Motion.quick, value: isHovering)
 
             // Clear button (trailing side)
             if clearCount > 0 && isHovering {
@@ -51,7 +50,6 @@ public struct SpaceSeparator: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                 .help("Close every tab but the current one")
-                .transition(.blur.animation(NookDesign.Motion.quick))
                 .onHoverTracking { state in
                     isClearHovered = state
                 }

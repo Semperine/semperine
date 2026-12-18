@@ -164,6 +164,20 @@ public class SearchManager {
             self.autofillHost = host
         }
 
+        // The engine's rows from the last keystroke stay only while they still begin with what is
+        // typed: until the network answers, a row for an older query sat under the new top row.
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        webRows = webRows.filter { $0.text.lowercased().hasPrefix(typed) }
+        // The same for history: a row from the last query stays only if it still matches every
+        // word, so deleting and typing something else never shows the old rows under the new.
+        let queryWords = Self.words(of: query)
+        historyRows = historyRows.filter { row in
+            guard case .history(let entry) = row.type else { return false }
+            let haystack = (entry.displayTitle + " " + entry.url.absoluteString).lowercased()
+            return queryWords.allSatisfy { haystack.contains($0) }
+        }
+        textRows = []
+
         let tabs = Array(searchTabs(for: query).prefix(3))
         remoteRows = Array(searchRemoteTabs(for: query).prefix(2))
         // Paint what is already known for this keystroke, carrying each leg's last rows. The
@@ -383,42 +397,14 @@ public class SearchManager {
         } catch { return [] }
     }
 
+    /// Rows change in place, never animated: a fade blended one query's rows into the next
+    /// (owner, 2026-12-13: "I want it to be instant. I don't want any transition there").
     private func updateSuggestionsIfNeeded(_ newSuggestions: [SearchSuggestion]) {
-        let shouldAnimate = shouldAnimateChange(from: suggestions, to: newSuggestions)
-        
-        if shouldAnimate {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                suggestions = newSuggestions
-            }
-        } else {
-            suggestions = newSuggestions
-        }
+        var plain = Transaction()
+        plain.disablesAnimations = true
+        withTransaction(plain) { suggestions = newSuggestions }
     }
-    
-    private func shouldAnimateChange(from oldSuggestions: [SearchSuggestion], to newSuggestions: [SearchSuggestion]) -> Bool {
-        if oldSuggestions.isEmpty != newSuggestions.isEmpty {
-            return true
-        }
-        
-        // Always animate if count changes significantly
-        if abs(oldSuggestions.count - newSuggestions.count) > 2 {
-            return true
-        }
-        
-        // Compare suggestion texts to see if there are significant changes
-        let oldTexts = Set(oldSuggestions.map { $0.text })
-        let newTexts = Set(newSuggestions.map { $0.text })
-        
-        // Calculate how many suggestions are different
-        let intersection = oldTexts.intersection(newTexts)
-        let totalUnique = oldTexts.union(newTexts).count
-        let similarityRatio = Double(intersection.count) / Double(max(totalUnique, 1))
-        
-        // Only animate if less than 60% of suggestions are the same
-        return similarityRatio < 0.6
-    }
-    
-    
+
     public func clearSuggestions() {
         searchTask?.cancel()
         historyTask?.cancel()
@@ -430,9 +416,9 @@ public class SearchManager {
         webRows = []
         searchGeneration = UUID()
         if !suggestions.isEmpty {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                suggestions = []
-            }
+            var plain = Transaction()
+            plain.disablesAnimations = true
+            withTransaction(plain) { suggestions = [] }
         }
         isLoading = false
     }

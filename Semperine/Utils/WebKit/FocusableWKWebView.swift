@@ -160,22 +160,6 @@ final class FocusableWKWebView: WKWebView, SessionWebView {
         }
     }
 
-    /// Set when sidebar PiP asks to isolate the page; undone when the view next lands in a tab.
-    var isPictureInPictureIsolated = false
-
-    override func viewDidMoveToSuperview() {
-        super.viewDidMoveToSuperview()
-        guard let superview else { return }
-        let cropped = superview is SidebarPiPCropView
-        // A cropped page would get the pointer at the wrong place: AppKit maps it without the
-        // crop's transform, and wakes the player's controls under the video.
-        setIgnoresNonWheelEvents(cropped)
-        if !cropped, isPictureInPictureIsolated {
-            isPictureInPictureIsolated = false
-            SidebarPiPController.restorePage(in: self)
-        }
-    }
-
     /// With navigation gestures on and no back item, WebKit bounces the page's back edge whatever
     /// its edge setting, which uses up the swipe before `PageSession`'s
     /// `_webView:didNotHandleWheelEvent:` can see it. For a swipe back on a page opened from another
@@ -202,14 +186,6 @@ final class FocusableWKWebView: WKWebView, SessionWebView {
         guard responds(to: selector) else { return }
         typealias Setter = @convention(c) (AnyObject, Selector, UInt) -> Void
         unsafeBitCast(method(for: selector), to: Setter.self)(self, selector, edges)
-    }
-
-    /// `_setIgnoresNonWheelEvents:`, private; also stops WebKit's post-scroll fake mouse moves.
-    private func setIgnoresNonWheelEvents(_ ignores: Bool) {
-        let selector = NSSelectorFromString("_setIgnoresNonWheelEvents:")
-        guard responds(to: selector) else { return }
-        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-        unsafeBitCast(method(for: selector), to: Setter.self)(self, selector, ignores)
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -273,11 +249,12 @@ final class FocusableWKWebView: WKWebView, SessionWebView {
             return
         }
 
-        prepareRequest(for: url) { [weak self] request in
-            DispatchQueue.main.async {
-                self?.initiateDownload(using: request, originalURL: url, destinationPreference: destinationPreference)
-            }
-        }
+        // No cookies added by hand: WebKit sends the page's own cookies to its own site and, on a
+        // redirect, none of them to another. A hand-set Cookie header followed every redirect, and
+        // refusing such a redirect made WebKit drop the save and restart its network process.
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        initiateDownload(using: request, originalURL: url, destinationPreference: destinationPreference)
     }
 
     private func showSaveDialog(
@@ -373,30 +350,6 @@ final class FocusableWKWebView: WKWebView, SessionWebView {
         return nil
     }
 
-    private func prepareRequest(for url: URL, completion: @escaping (URLRequest) -> Void) {
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-
-        // The page chose this URL. Cookies for any other site would make the save a credentialed
-        // cross-site GET; public CDN media does not need them.
-        guard PageSession.isSameSite(url.host, self.url?.host) else {
-            completion(request)
-            return
-        }
-
-        configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-            var decoratedRequest = request
-            let filteredCookies = Self.relevantCookies(for: url, from: cookies)
-            if !filteredCookies.isEmpty {
-                let headers = HTTPCookie.requestHeaderFields(with: filteredCookies)
-                headers.forEach { key, value in
-                    decoratedRequest.setValue(value, forHTTPHeaderField: key)
-                }
-            }
-            completion(decoratedRequest)
-        }
-    }
-
     private func initiateDownload(
         using request: URLRequest,
         originalURL: URL,
@@ -447,31 +400,6 @@ final class FocusableWKWebView: WKWebView, SessionWebView {
             mediaOnly: true,
             origin: DownloadOrigin(session: owningSession)
         )
-    }
-
-    private static func relevantCookies(for url: URL, from cookies: [HTTPCookie]) -> [HTTPCookie] {
-        guard let host = url.host?.lowercased() else { return [] }
-        let requestPath = url.path.isEmpty ? "/" : url.path
-
-        return cookies.filter { cookie in
-            var cookieDomain = cookie.domain.lowercased()
-            if cookieDomain.hasPrefix(".") {
-                cookieDomain.removeFirst()
-            }
-
-            guard !cookieDomain.isEmpty else { return false }
-            let domainMatches = host == cookieDomain || host.hasSuffix(".\(cookieDomain)")
-            guard domainMatches else { return false }
-
-            let cookiePath = cookie.path.isEmpty ? "/" : cookie.path
-            guard requestPath.hasPrefix(cookiePath) else { return false }
-
-            if cookie.isSecure && url.scheme != "https" {
-                return false
-            }
-
-            return true
-        }
     }
 
     private func handleDataURL(

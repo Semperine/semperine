@@ -93,7 +93,9 @@ struct TransitionView<A: View, B: View>: View {
         progress = 0
         renderedShowB = newValue
 
-        withAnimation(.easeInOut(duration: 0.55)) {
+        // Into the browser without a wait (owner, 2026-12-14: "I hate seeing it take a second
+        // to show stuff"); it took 0.55 s, and each step of onboarding 0.25 s, now 0.18 s.
+        withAnimation(.easeInOut(duration: 0.35)) {
             progress = 1.0
         } completion: {
             snapshot = nil

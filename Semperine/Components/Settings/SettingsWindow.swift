@@ -17,17 +17,7 @@ struct SettingsWindow: View {
 
     private let windowSize = CGSize(width: 780, height: 540)
     @State private var query = ""
-
-    // Back/forward walk every place visited, sidebar picks and sub-pane pushes alike.
     @State private var paths: [SettingsTabs: [SettingsSubPane]] = [:]
-    @State private var back: [SettingsLocation] = []
-    @State private var forward: [SettingsLocation] = []
-    @State private var restoring = false
-
-    private var location: SettingsLocation {
-        let tab = SettingsNavigation.shared.currentSettingsTab
-        return SettingsLocation(tab: tab, path: paths[tab] ?? [])
-    }
 
     var body: some View {
         let navigation = SettingsNavigation.shared
@@ -43,13 +33,7 @@ struct SettingsWindow: View {
             Divider()
             SettingsDetailPane(
                 tab: tab,
-                path: Binding(get: { paths[tab] ?? [] }, set: { paths[tab] = $0 }),
-                history: HistoryToolbar(
-                    canGoBack: !back.isEmpty,
-                    canGoForward: !forward.isEmpty,
-                    goBack: { go(from: &back, to: &forward) },
-                    goForward: { go(from: &forward, to: &back) }
-                )
+                path: Binding(get: { paths[tab] ?? [] }, set: { paths[tab] = $0 })
             )
             .environmentObject(browserManager)
             .environmentObject(gradientColorManager)
@@ -57,80 +41,17 @@ struct SettingsWindow: View {
             .id(tab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .onChange(of: location) { old, _ in
-            if restoring { restoring = false; return }
-            // A fresh move abandons the forward history, like a browser.
-            back.append(old)
-            forward.removeAll()
-        }
         // System Settings is resizable and remembers its size; a fixed frame is not.
         .frame(minWidth: windowSize.width, minHeight: windowSize.height)
-        .toggleStyle(SettingsSwitch())
         // The phone's sheet ground under the forms, not AppKit's neutral grey.
         .scrollContentBackground(.hidden)
         .background(NookDesign.Surface.sheet)
         .background(UnifiedToolbarWindow())
     }
-
-    private func go(from stack: inout [SettingsLocation], to other: inout [SettingsLocation]) {
-        guard let target = stack.popLast() else { return }
-        other.append(location)
-        restoring = true
-        paths[target.tab] = target.path
-        SettingsNavigation.shared.currentSettingsTab = target.tab
-    }
-}
-
-/// System Settings' switches measure 44x20, which is `.small`; a grouped Form's default
-/// renders them at the mini size. Scoped to switches so buttons and pickers stay regular.
-private struct SettingsSwitch: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration)
-            .toggleStyle(.switch)
-            .controlSize(.small)
-    }
-}
-
-/// One place the window can show: a sidebar tab and whatever is pushed on top of it.
-private struct SettingsLocation: Hashable {
-    let tab: SettingsTabs
-    let path: [SettingsSubPane]
-}
-
-/// Both buttons always show, disabled when there is nowhere to go, as standalone icon buttons
-/// with the toolbar's glass backing hidden.
-private struct HistoryToolbar: ViewModifier {
-    let canGoBack: Bool
-    let canGoForward: Bool
-    let goBack: () -> Void
-    let goForward: () -> Void
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        // Branch at the View level: ToolbarContentBuilder's availability erasure fails
-        // to link in optimized builds with the Xcode 26.3 SDK.
-        if #available(macOS 26, *) {
-            content.toolbar { buttons.sharedBackgroundVisibility(.hidden) }
-        } else {
-            content.toolbar { buttons }
-        }
-    }
-
-    private var buttons: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            HStack(spacing: NookDesign.Spacing.xxs) {
-                Button("Back", systemImage: "chevron.backward", action: goBack)
-                    .disabled(!canGoBack)
-                Button("Forward", systemImage: "chevron.forward", action: goForward)
-                    .disabled(!canGoForward)
-            }
-            .nookIconButtons()
-        }
-    }
 }
 
 /// The Settings scene ignores `.windowToolbarStyle` and lays its toolbar out in the old two-row
-/// preference style. System Settings' single row (back button, then the title inline, traffic
+/// preference style. System Settings' single row (the title inline, traffic
 /// lights 26pt in from the corner) needs the style set on the window itself.
 private struct UnifiedToolbarWindow: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Probe() }
@@ -141,7 +62,11 @@ private struct UnifiedToolbarWindow: NSViewRepresentable {
             super.viewDidMoveToWindow()
             // SwiftUI installs the toolbar after the view lands, so wait one turn.
             guard let window else { return }
-            DispatchQueue.main.async { window.toolbarStyle = .unified }
+            DispatchQueue.main.async {
+                window.toolbarStyle = .unified
+                // Nothing typed into on opening: the search field waits for a click.
+                window.makeFirstResponder(nil)
+            }
         }
     }
 }
@@ -190,7 +115,8 @@ private struct SettingsSidebar: View {
     }
 }
 
-/// A settings tab in the sidebar, drawn like a sidebar tab row.
+/// A settings tab in the sidebar, drawn exactly like a tab in the browser's sidebar: a bare
+/// glyph, no coloured chip (owner, 2026-12-13: the grey chips "look terrible").
 private struct SettingsSidebarRow: View {
     let tab: SettingsTabs
     let isSelected: Bool
@@ -201,22 +127,20 @@ private struct SettingsSidebarRow: View {
         Button(action: action) {
             HStack(spacing: NookDesign.Spacing.md) {
                 Image(systemName: tab.icon)
-                    .imageScale(.small)
-                    .foregroundStyle(.white)
-                    .frame(width: NookDesign.Size.settingsChip, height: NookDesign.Size.settingsChip)
-                    .background(NookDesign.Radius.shape(NookDesign.Radius.sm).fill(tab.iconColor.gradient))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(isSelected || isHovering ? .primary : .secondary)
+                    .frame(width: NookDesign.Size.favicon, height: NookDesign.Size.favicon)
                 Text(tab.name)
-                    .font(NookDesign.Font.body)
+                    .font(NookDesign.Tab.font)
                     .foregroundStyle(.primary)
+                    .opacity(isSelected || isHovering ? 1 : NookDesign.Tab.restingTitleOpacity)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, NookDesign.Spacing.rowPadding)
-            .frame(height: NookDesign.Size.row)
+            .frame(height: NookDesign.Tab.height)
             .contentShape(NookDesign.Radius.shape(NookDesign.Radius.md))
-            .background(!isSelected && isHovering ? NookDesign.Surface.fill : .clear, in: NookDesign.Radius.shape(NookDesign.Radius.md))
-            .nookRowSelection(isSelected)
-            .nookElevation(isSelected ? .raised : .flat)
+            .nookTabSurface(selected: isSelected, hovered: isHovering)
         }
         .buttonStyle(.plain)
         .animation(NookDesign.Motion.hover(isHovering), value: isHovering)
@@ -226,7 +150,7 @@ private struct SettingsSidebarRow: View {
 
 // MARK: - Sub-Panes
 
-/// Pages shown in place of a tab's own page. Typed so back/forward can replay them.
+/// Pages shown in place of a tab's own page.
 enum SettingsSubPane: Hashable {
     case cookies
     case cache
@@ -249,7 +173,6 @@ extension EnvironmentValues {
 private struct SettingsDetailPane: View {
     let tab: SettingsTabs
     @Binding var path: [SettingsSubPane]
-    let history: HistoryToolbar
     @EnvironmentObject var browserManager: BrowserManager
 
     var body: some View {
@@ -263,7 +186,10 @@ private struct SettingsDetailPane: View {
                 }
             }
             .environment(\.showSettingsSubPane) { path.append($0) }
-            .modifier(history)
+            // No back and forward (owner, 2026-12-15: tidy Settings): every page is one click
+            // away in the sidebar. The title bar is solid, so rows never show through it.
+            .toolbarBackground(NookDesign.Surface.sheet, for: .windowToolbar)
+            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         }
     }
 
@@ -279,8 +205,8 @@ private struct SettingsDetailPane: View {
                 cookieManager: browserManager.cookieManager,
                 cacheManager: browserManager.cacheManager
             )
-        case .adBlocker:
-            SettingsAdBlockerTab()
+        case .websites:
+            WebsitesSettingsView()
         case .shortcuts:
             ShortcutsSettingsView()
         case .extensions:

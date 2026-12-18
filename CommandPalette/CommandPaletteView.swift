@@ -11,39 +11,31 @@ import SwiftUI
 import Garnish
 import NookDesign
 import NookSettings
+import NookTabsCore
 import NookWeb
 import NookUI
 
 /// What a key does with the typed text, at the trailing edge of the field or a row: a label and a keycap.
 private struct PaletteKeyHint: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let label: String
     let key: String
 
     var body: some View {
         HStack(spacing: 6) {
             Text(label)
-                .font(NookDesign.Font.body)
+                .font(NookDesign.Font.allo(13, weight: .medium))
                 .foregroundStyle(Color.secondary)
 
+            // A soft pill, as Settings' buttons: no outline.
             Text(key)
-                .font(NookDesign.Font.caption)
+                .font(NookDesign.Font.allo(11, weight: .semibold))
                 .foregroundStyle(Color.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(
-                    NookDesign.Radius.shape(NookDesign.Radius.xs)
-                        .fill(NookDesign.Surface.fill)
-                )
-                .overlay(
-                    NookDesign.Radius.shape(NookDesign.Radius.xs)
-                        .stroke(NookDesign.Surface.hairline, lineWidth: 0.5)
-                )
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .background(NookDesign.Surface.fill(private: isPrivate), in: Capsule())
         }
         .allowsHitTesting(false)
-        .transition(
-            .blur(intensity: 4, scale: 0.92)
-            .animation(NookDesign.Motion.standard)
-        )
     }
 }
 
@@ -69,6 +61,8 @@ struct CommandPaletteView: View {
     @State private var shiftHold: Task<Void, Never>?
     /// Read when the palette opens: the answer can reach the Keychain, and rows ask it on every render.
     @State private var lookupAvailable = false
+    /// The bookmarks mode's chosen row (⌘B).
+    @State private var bookmarkIndex = 0
 
     private var siteSearchMatch: SiteSearchEntry? {
         guard activeSiteSearch == nil else { return nil }
@@ -158,13 +152,13 @@ struct CommandPaletteView: View {
 
     private static let shiftHoldDelay: Duration = .milliseconds(180)
 
-    let commandPaletteWidth: CGFloat = 765
+    /// Arc's command bar: about 680 pt wide, high in the window rather than dead centre.
+    let commandPaletteWidth: CGFloat = 680
     let commandPaletteHorizontalPadding: CGFloat = 10
     
-    /// Active window width
-    private var currentWindowWidth: CGFloat {
-        return NSApplication.shared.keyWindow?.frame.width ?? 0
-    }
+    /// The width of the window the palette is in, measured, not read from the key window: a
+    /// window that was not key (or another window that was) left it 200 pt wide (2026-12-13).
+    @State private var currentWindowWidth: CGFloat = 0
     
     /// Check if the command palette fits in the window
     private var isWindowTooNarrow: Bool {
@@ -200,42 +194,29 @@ struct CommandPaletteView: View {
                     VStack {
                         VStack(alignment: .center,spacing: 6) {
                             HStack(spacing: 15) {
-                                Image(systemName: leadingIconName)
-                                .id(leadingIconName)
-                                .transition(.blur(intensity: 2, scale: 0.6).animation(NookDesign.Motion.standard))
-                                .font(NookDesign.Font.bodyRegular)
-                                .foregroundStyle(Color.primary)
-                                .frame(width: 15)
+                                leadingIcon
 
                                 if let site = activeSiteSearch {
-                                    Text(site.name)
-                                        .font(NookDesign.Font.label)
-                                        .foregroundStyle(Garnish.contrastingShade(of: site.color, targetRatio: 4.5, blendStyle: .strong) ?? .white)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 4)
-                                        .background(site.color)
-                                        .clipShape(Capsule())
-                                        .transition(
-                                            .blur(intensity: 8, scale: 0.6)
-                                            .animation(NookDesign.Motion.spring)
-                                        )
+                                    siteChip(site)
                                 }
 
                                 ZStack(alignment: .trailing) {
                                     TextField(
-                                        activeSiteSearch != nil
-                                            ? "Search \(activeSiteSearch!.name)..."
-                                            : "Search or enter URL...",
+                                        commandPalette.showsBookmarks
+                                            ? "Search bookmarks"
+                                            : activeSiteSearch != nil
+                                                ? "Search \(activeSiteSearch!.name)..."
+                                                : "Search or enter URL...",
                                         text: $text
                                     )
                                     .textFieldStyle(.plain)
-                                    .font(NookDesign.Font.heading)
+                                    .font(NookDesign.Font.allo(20, weight: .semibold))
                                     .foregroundColor(textFieldColor)
-                                    .tint(gradientColorManager.highlightColor)
+                                    .tint(NookDesign.Surface.accent)
                                     .overlay(alignment: .leading) {
                                         if let suffix = inlineCompletionSuffix {
                                             (Text(text).foregroundColor(.clear) + Text(suffix).foregroundColor(.secondary))
-                                                .font(NookDesign.Font.heading)
+                                                .font(NookDesign.Font.allo(20, weight: .semibold))
                                                 .lineLimit(1)
                                                 .allowsHitTesting(false)
                                         }
@@ -243,10 +224,9 @@ struct CommandPaletteView: View {
                                     .focused($isSearchFocused)
                                     .onKeyPress(.tab) {
                                         if isComposing { return .ignored }
+                                        if commandPalette.showsBookmarks { moveBookmark(1); return .handled }
                                         if let match = siteSearchMatch, activeSiteSearch == nil {
-                                            withAnimation(NookDesign.Motion.spring) {
-                                                activeSiteSearch = match
-                                            }
+                                            activeSiteSearch = match
                                             text = ""
                                             return .handled
                                         }
@@ -268,6 +248,7 @@ struct CommandPaletteView: View {
                                     }
                                     .onKeyPress(keys: [.return]) { press in
                                         if isComposing { return .ignored }
+                                        if commandPalette.showsBookmarks { openBookmark(at: bookmarkIndex); return .handled }
                                         // Shift-Return looks a search up. On an address it is Return.
                                         if press.modifiers.contains(.shift), let request = lookupText {
                                             startLookup(request)
@@ -282,20 +263,20 @@ struct CommandPaletteView: View {
                                     }
                                     .onKeyPress(.upArrow) {
                                         if isComposing { return .ignored }
+                                        if commandPalette.showsBookmarks { moveBookmark(-1); return .handled }
                                         navigateSuggestions(direction: -1)
                                         return .handled
                                     }
                                     .onKeyPress(.downArrow) {
                                         if isComposing { return .ignored }
+                                        if commandPalette.showsBookmarks { moveBookmark(1); return .handled }
                                         navigateSuggestions(direction: 1)
                                         return .handled
                                     }
                                     .onKeyPress(.escape) {
                                         if isComposing { return .ignored }
                                         if activeSiteSearch != nil {
-                                            withAnimation(NookDesign.Motion.standard) {
-                                                activeSiteSearch = nil
-                                            }
+                                            activeSiteSearch = nil
                                             return .handled
                                         }
                                         commandPalette.close()
@@ -305,9 +286,7 @@ struct CommandPaletteView: View {
                                         if isComposing { return .ignored }
                                         if press.modifiers.contains(.shift), removeSelectedHistoryRow() { return .handled }
                                         if activeSiteSearch != nil && text.isEmpty {
-                                            withAnimation(NookDesign.Motion.standard) {
-                                                activeSiteSearch = nil
-                                            }
+                                            activeSiteSearch = nil
                                             return .handled
                                         }
                                         return .ignored
@@ -316,9 +295,7 @@ struct CommandPaletteView: View {
                                         if isComposing { return .ignored }
                                         if press.modifiers.contains(.shift), removeSelectedHistoryRow() { return .handled }
                                         if activeSiteSearch != nil && text.isEmpty {
-                                            withAnimation(NookDesign.Motion.standard) {
-                                                activeSiteSearch = nil
-                                            }
+                                            activeSiteSearch = nil
                                             return .handled
                                         }
                                         return .ignored
@@ -326,6 +303,11 @@ struct CommandPaletteView: View {
                                     .onChange(of: text) { _, newValue in
                                         if isNavigatingSuggestion {
                                             isNavigatingSuggestion = false
+                                            return
+                                        }
+                                        if commandPalette.showsBookmarks {
+                                            userTypedText = newValue
+                                            bookmarkIndex = 0
                                             return
                                         }
                                         // Shift for a capital letter is not Shift for the second row until it stays down.
@@ -350,23 +332,26 @@ struct CommandPaletteView: View {
                                         holdShift(new.contains(.shift))
                                     }
 
-                                    if activeSiteSearch == nil, let match = siteSearchMatch {
+                                    if !commandPalette.showsBookmarks, activeSiteSearch == nil, let match = siteSearchMatch {
                                         PaletteKeyHint(label: "Search \(match.name)", key: "Tab")
                                     }
                                 }
                             }
-                            .animation(NookDesign.Motion.spring, value: activeSiteSearch != nil)
-                            .padding(.vertical, 8)
+                            // Taller, as Arc's (owner, 2026-12-13: "a bit too vertically short").
+                            .padding(.vertical, 14)
                             .padding(.horizontal, 8)
 
-                            if !visibleSuggestions.isEmpty {
-                                Capsule()
-                                    .fill(NookDesign.Surface.hairline)
-                                    .frame(height: 0.5)
-                                    .frame(maxWidth: .infinity)
-                            }
+                            // No line under the field, as the address dropdown (owner, 2026-12-13).
 
-                            if !visibleSuggestions.isEmpty {
+                            if commandPalette.showsBookmarks {
+                                BookmarkRowsView(
+                                    rows: bookmarkRows,
+                                    selectedIndex: bookmarkIndex,
+                                    hasAny: !allBookmarks.isEmpty,
+                                    hoveredIndex: $hoveredSuggestionIndex,
+                                    onSelect: openBookmark(at:)
+                                )
+                            } else if !visibleSuggestions.isEmpty {
                                 CommandPaletteSuggestionsListView(
                                     suggestions: visibleSuggestions,
                                     selectedIndex: highlightedIndex,
@@ -381,16 +366,16 @@ struct CommandPaletteView: View {
                         .padding(10)
                         .frame(maxWidth: .infinity)
                         .frame(width: effectiveCommandPaletteWidth)
-                        .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.xxl))
-                        .animation(
-                            NookDesign.Motion.quick,
-                            value: searchManager.suggestions.count
-                        )
+                        // No animation on the suggestions: rows change in place on each keystroke
+                        // (owner, 2026-12-12: no fades while typing).
+                        .nookFloatingSurface(in: NookDesign.Radius.shape(26))
                         Spacer()
                     }
                     .frame(
                         width: effectiveCommandPaletteWidth,
-                        height: 328
+                        // Room for the field and five rows of 50 pt, so none is cut; the bookmarks
+                        // show eight.
+                        height: commandPalette.showsBookmarks ? 372 + 3 * 52 : 372
                     )
 
                     Spacer()
@@ -399,6 +384,7 @@ struct CommandPaletteView: View {
             }
 
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { currentWindowWidth = $0 }
         .allowsHitTesting(isVisible)
         .opacity(isVisible ? 1.0 : 0.0)
         // Hidden, it is out of the Tab order and VoiceOver's reach too, not only out of sight.
@@ -423,7 +409,10 @@ struct CommandPaletteView: View {
                 userTypedText = commandPalette.prefilledText
                 // A Shift let go while another app was in front never reported its release.
                 shiftHeld = NSEvent.modifierFlags.contains(.shift)
-                if commandPalette.prefilledText.isEmpty {
+                bookmarkIndex = 0
+                if commandPalette.showsBookmarks {
+                    searchManager.clearSuggestions()
+                } else if commandPalette.prefilledText.isEmpty {
                     searchManager.showOpenTabs()
                 }
 
@@ -472,8 +461,28 @@ struct CommandPaletteView: View {
         }
     }
 
+    private func siteChip(_ site: SiteSearchEntry) -> some View {
+        let ink: Color = Garnish.contrastingShade(of: site.color, targetRatio: 4.5, blendStyle: .strong) ?? .white
+        return Text(site.name)
+            .font(NookDesign.Font.label)
+            .foregroundStyle(ink)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(site.color)
+            .clipShape(Capsule())
+    }
+
+    /// Changes with the typing, so it swaps at once with no transition.
+    private var leadingIcon: some View {
+        Image(systemName: leadingIconName)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 20)
+    }
+
     // MARK: - Suggestions List Subview
     private struct CommandPaletteSuggestionsListView: View {
+        @Environment(\.nookPrivateSurfaces) private var isPrivate
         let suggestions: [SearchManager.SearchSuggestion]
         let selectedIndex: Int
         /// The row that is Look It Up for the typed text, when there is one.
@@ -482,37 +491,44 @@ struct CommandPaletteView: View {
         let onSelect: (Int) -> Void
 
         var body: some View {
-            LazyVStack(spacing: 5) {
+            LazyVStack(spacing: 2) {
                 ForEach(suggestions.indices, id: \.self) { index in
                     let suggestion = suggestions[index]
                     let isHovered = hoveredIndex == index
                     // Rows keep the text roles on a neutral fill, so the chosen row reads on any accent.
-                    row(for: suggestion, isSelected: false, isLookup: index == lookupIndex)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 11)
+                    // A row's hint (Switch to Tab) shows only on the row the arrows chose, the one
+                    // Return acts on; the pointer passing over a row lights it and nothing more
+                    // (owner, 2026-12-14: nothing appears just by hovering).
+                    row(for: suggestion, isSelected: selectedIndex == index, isLookup: index == lookupIndex)
+                        // 50 pt rows with the rounder plate History and Bookmarks use.
+                        .padding(.horizontal, 12)
+                        .frame(height: 50)
                         .background(
                             selectedIndex == index
-                                ? NookDesign.Surface.fillPressed
+                                ? NookDesign.Surface.fillPressed(private: isPrivate)
                                 : isHovered
-                                    ? NookDesign.Surface.fill
+                                    ? NookDesign.Surface.fill(private: isPrivate)
                                     : .clear
                         )
-                        .clipShape(
-                            NookDesign.Radius.shape(NookDesign.Radius.sm)
-                        )
-                        .font(NookDesign.Font.label)
+                        .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+                        .font(NookDesign.Tab.font)
                         .foregroundStyle(.primary)
-                        .contentShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
+                        .contentShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+                        // Instant, as the typing is (owner, 2026-12-13: "still not really doing
+                        // instant transitions").
                         .onHoverTracking { hovering in
-                            withAnimation(NookDesign.Motion.hover(hovering)) {
-                                if hovering {
-                                    hoveredIndex = index
-                                } else {
-                                    hoveredIndex = nil
-                                }
+                            if hovering {
+                                hoveredIndex = index
+                            } else if hoveredIndex == index {
+                                hoveredIndex = nil
                             }
                         }
                         .onTapGesture { onSelect(index) }
+                        // One element per row for VoiceOver, a button that says which row the
+                        // arrow keys have chosen.
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selectedIndex == index ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { onSelect(index) }
                 }
             }
         }
@@ -551,6 +567,125 @@ struct CommandPaletteView: View {
                     text: suggestion.text,
                     isSelected: isSelected
                 )
+            }
+        }
+    }
+
+    // MARK: - Bookmarks (⌘B)
+
+    /// Every bookmark in the window's space, folders' too, in the list's order, with the folder
+    /// each sits in.
+    private var allBookmarks: [(item: Item, folder: String?)] {
+        let tabs = browserManager.tabs
+        guard let root = tabs.bookmarksParent(in: windowState) else { return [] }
+        var found: [(item: Item, folder: String?)] = []
+        func walk(_ parent: Parent, folder: String?) {
+            for item in tabs.children(of: parent) {
+                if item.isFolder {
+                    walk(.folder(itemID: item.id), folder: item.displayTitle)
+                } else if item.url != nil {
+                    found.append((item, folder))
+                }
+            }
+        }
+        walk(root, folder: nil)
+        return found
+    }
+
+    /// The bookmarks whose title, address or folder hold every typed word, eight at most.
+    private var bookmarkRows: [(item: Item, folder: String?)] {
+        let words = userTypedText.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        let matches = words.isEmpty ? allBookmarks : allBookmarks.filter { row in
+            let haystack = [row.item.displayTitle, row.item.url?.absoluteString ?? "", row.folder ?? ""]
+                .joined(separator: " ").lowercased()
+            return words.allSatisfy(haystack.contains)
+        }
+        return Array(matches.prefix(8))
+    }
+
+    private func moveBookmark(_ step: Int) {
+        let count = bookmarkRows.count
+        guard count > 0 else { return }
+        bookmarkIndex = min(max(bookmarkIndex + step, 0), count - 1)
+    }
+
+    /// Opens the bookmark in a new tab, as everywhere else.
+    private func openBookmark(at index: Int) {
+        let rows = bookmarkRows
+        guard rows.indices.contains(index) else { return }
+        browserManager.tabs.openBookmark(rows[index].item.id, in: windowState)
+        text = ""
+        commandPalette.close()
+    }
+
+    /// The palette's rows for bookmarks: favicon, title, then the folder or the site.
+    private struct BookmarkRowsView: View {
+        @Environment(\.nookPrivateSurfaces) private var isPrivate
+        let rows: [(item: Item, folder: String?)]
+        let selectedIndex: Int
+        let hasAny: Bool
+        @Binding var hoveredIndex: Int?
+        let onSelect: (Int) -> Void
+
+        var body: some View {
+            if rows.isEmpty {
+                Text(hasAny ? "No bookmarks match." : "No bookmarks yet. ⇧⌘B saves the page you are on.")
+                    .font(NookDesign.Tab.font)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .frame(height: 50)
+            } else {
+                LazyVStack(spacing: 2) {
+                    ForEach(rows.indices, id: \.self) { index in
+                        let row = rows[index]
+                        BookmarkPaletteRow(item: row.item, folder: row.folder)
+                            .padding(.horizontal, 12)
+                            .frame(height: 50)
+                            .background(
+                                selectedIndex == index
+                                    ? NookDesign.Surface.fillPressed(private: isPrivate)
+                                    : hoveredIndex == index ? NookDesign.Surface.fill(private: isPrivate) : .clear
+                            )
+                            .clipShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+                            .contentShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
+                            .onHoverTracking { hovering in
+                                if hovering {
+                                    hoveredIndex = index
+                                } else if hoveredIndex == index {
+                                    hoveredIndex = nil
+                                }
+                            }
+                            .onTapGesture { onSelect(index) }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(selectedIndex == index ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { onSelect(index) }
+                    }
+                }
+            }
+        }
+    }
+
+    private struct BookmarkPaletteRow: View {
+        let item: Item
+        let folder: String?
+        @State private var favicon: SwiftUI.Image?
+
+        var body: some View {
+            PaletteRow(title: item.displayTitle, detail: folder ?? paletteHost(item.url)) {
+                (favicon ?? Image(systemName: "globe"))
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16)
+            }
+            .task(id: item.url) {
+                favicon = nil
+                // Cache only, as History's rows: a row shown for one keystroke fetches nothing.
+                guard let url = item.url, url.scheme == "http" || url.scheme == "https",
+                      let key = FaviconCache.key(for: url) else { return }
+                let image = await FaviconCache.shared.cachedImage(for: key)
+                if !Task.isCancelled { favicon = image.map(SwiftUI.Image.init(nsImage:)) }
             }
         }
     }
@@ -713,6 +848,7 @@ struct CommandPaletteView: View {
     /// Globe once Return would navigate, which includes the case where only the inline
     /// completion makes it a URL.
     private var leadingIconName: String {
+        if commandPalette.showsBookmarks { return "bookmark" }
         guard activeSiteSearch == nil else { return "magnifyingglass" }
         return isLikelyURL(text) || autofillTarget != nil ? "globe" : "magnifyingglass"
     }

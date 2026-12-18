@@ -20,14 +20,11 @@ struct DialogView: View {
                 dialogContent(dialog)
                     // VoiceOver stays in the dialog, not on the page behind it.
                     .accessibilityAddTraits(.isModal)
-                    .transition(.asymmetric(
-                        insertion: .offset(y: 30).combined(with: .blur(intensity: 3, scale: 1)),
-                        removal: .offset(y: -30).combined(with: .blur(intensity: 3, scale: 1))
-                    ))
                     .zIndex(1)
             }
         }
-        .animation(NookDesign.Motion.spring, value: browserManager.dialogManager.isVisible)
+        // Dialogs come and go at once (owner, 2026-12-14).
+        .transaction { $0.animation = nil }
         .onChange(of: browserManager.dialogManager.isVisible) { _, isVisible in
             if isVisible {
                 // Resign WebView first responder so keyboard events reach the dialog
@@ -45,7 +42,6 @@ struct DialogView: View {
             .onTapGesture {
                 browserManager.dialogManager.closeDialog()
             }
-            .transition(.opacity)
     }
 
     @ViewBuilder

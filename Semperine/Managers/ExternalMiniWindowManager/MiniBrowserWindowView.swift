@@ -6,6 +6,7 @@ import NookDesign
 import NookUI
 
 struct MiniBrowserWindowView: View {
+    @Environment(\.nookPrivateSurfaces) private var isPrivate
     let page: PageSession
     @EnvironmentObject private var gradientColorManager: GradientColorManager
     @State private var showCopyToast = false
@@ -19,18 +20,17 @@ struct MiniBrowserWindowView: View {
             BlockedPageView(session: page)
             TranslationTaskHost(session: page)
             if let webView = page.webView {
-                PageLoadBar(webView: webView, tint: gradientColorManager.highlightColor)
+                PageLoadBar(webView: webView, tint: NookDesign.Surface.accent)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(NSColor.windowBackgroundColor))
+        .background(NookDesign.Surface.pageBackground(private: isPrivate))
         .overlay(alignment: .bottom) {
             if showCopyToast {
                 CopyURLToast()
                     .padding(.bottom, NookDesign.Spacing.xxxl)
             }
         }
-        .animation(.smooth(duration: 0.25), value: showCopyToast)
         .onReceive(NotificationCenter.default.publisher(for: .miniWindowCopiedURL, object: page)) { _ in
             showCopyToast = true
             Task {

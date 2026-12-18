@@ -49,30 +49,20 @@ struct WindowView: View {
             CommandPaletteView()
             DialogView()
 
-            // Peek overlay for external link previews
-            PeekOverlayView()
-
             // Find bar - always rendered (24/7), visibility controlled via opacity
             FindBarView(findManager: browserManager.findManager)
                 .zIndex(10000)
 
         }
 
-        .overlayPreferenceValue(DownloadsButtonAnchorKey.self) { anchor in
-            DownloadFlightOverlay(target: anchor)
-                .zIndex(8000)
-        }
-        // In-window, not a panel; see ExtensionLibraryOverlay.
-        .overlayPreferenceValue(ExtensionLibraryAnchorKey.self) { anchor in
-            ExtensionLibraryOverlay(anchor: anchor)
-                .zIndex(9000)
-        }
+        // No download flies to the downloads button any more (owner, 2026-12-14: "Yes, cut it");
+        // it took 0.6 s.
+        // No This Page (owner, 2026-12-15): its tools are at the sidebar's foot.
         // Control-Tab's card of recent tabs.
         .overlay {
             TabSwitcherOverlay()
                 .environment(windowState)
                 .environment(tabs)
-                .animation(NookDesign.Motion.quick, value: windowState.tabSwitcher == nil)
                 .zIndex(9700)
         }
         // A download opened in place, in the window that is in front.
@@ -84,6 +74,11 @@ struct WindowView: View {
             }
         }
 
+        // The bookmarks panel beside the sidebar; in-window so it leaves with it.
+        .overlayPreferenceValue(BookmarksAnchorKey.self) { anchor in
+            BookmarksOverlay(anchor: anchor)
+                .zIndex(8500)
+        }
         .overlayPreferenceValue(FavoritePreviewAnchorKey.self) { anchor in
             FavoritePreviewOverlay(anchor: anchor)
                 .zIndex(7000)
@@ -100,7 +95,6 @@ struct WindowView: View {
                 if let tidied = browserManager.downloadManager.lastTidied,
                    windowRegistry.activeWindowId == windowState.id {
                     TidyDownloadToast(download: tidied, downloads: browserManager.downloadManager)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
                 }
 
                 // One-time iCloud sync offer
@@ -146,13 +140,8 @@ struct WindowView: View {
                 }
             }
             .padding(10)
-            // Animate toast insertions/removals
-            .animation(.smooth(duration: 0.25), value: browserManager.showTabClosureToast)
-            .animation(.smooth(duration: 0.25), value: browserManager.showSyncOfferToast)
-            .animation(.smooth(duration: 0.25), value: windowState.isShowingCopyURLToast)
-            .animation(.smooth(duration: 0.25), value: browserManager.downloadManager.lastTidied?.id)
-            .animation(.smooth(duration: 0.25), value: windowState.isShowingShortcutConflictToast)
-            .animation(.smooth(duration: 0.25), value: windowState.backgroundOpened.isEmpty)
+            .modifier(BelowFindBar(findManager: browserManager.findManager))
+            // Toasts come and go at once, and the others move up at once (owner, 2026-12-14).
         }
         // Zoom control popup - separate from system toasts
         .overlay(alignment: .topTrailing) {
@@ -164,12 +153,11 @@ struct WindowView: View {
                     onZoomReset: { browserManager.resetZoomCurrentTab() },
                     onDismiss: { browserManager.shouldShowZoomPopup = false }
                 )
-                .transition(.scale(scale: 0.0, anchor: .top))
-                .animation(.spring(response: 0.5, dampingFraction: 0.8), value: browserManager.shouldShowZoomPopup)
                 .onTapGesture {
                     browserManager.shouldShowZoomPopup = false
                 }
                 .padding(10)
+                .modifier(BelowFindBar(findManager: browserManager.findManager))
             }
         }
         // Lifecycle management
@@ -212,26 +200,23 @@ struct WindowView: View {
         .onChange(of: windowRegistry.activeWindowId) { _, _ in applyAccent(spaceAccentHex) }
         .environmentObject(browserManager)
         .environmentObject(browserManager.gradientColorManager)
-        .environmentObject(browserManager.splitManager)
         .environmentObject(hoverSidebarManager)
         .preferredColorScheme(resolvedColorScheme)
         .environment(\.nookUsesDefaultSpaceTheme, spaceTheme == nil)
+        // A private window's cards and menus take the private navy, as its chrome does.
+        .environment(\.nookPrivateSurfaces, windowState.isIncognito)
     }
 
     /// Accent of the space this window shows; nil for private windows, which keep their own look.
     private var spaceAccentHex: String? {
         guard !windowState.isIncognito, let spaceID = windowState.spaceID else { return nil }
-        guard let space = tabs.space(spaceID) else { return nil }
-        return space.theme == nil ? SpaceRecord.neutralAccentHex : space.accentHex
+        guard tabs.space(spaceID) != nil else { return nil }
+        return SpaceRecord.neutralAccentHex
     }
 
-    /// The space's Edit Theme Color theme. Private windows never take one, nor an Agent space left by an older build.
-    private var spaceTheme: SpaceTheme? {
-        guard !windowState.isIncognito else { return nil }
-        if let draft = windowState.spaceDraftTheme { return draft }
-        guard let spaceID = windowState.spaceID, spaceID != tabs.agentSpaceID else { return nil }
-        return tabs.space(spaceID)?.theme
-    }
+    /// Spaces have no colours of their own (owner, 2026-12-12): every window wears the same
+    /// chrome, and a theme in synced data from an older build is ignored.
+    private var spaceTheme: SpaceTheme? { nil }
 
     private func applyAccent(_ hex: String?) {
         guard let hex, windowRegistry.activeWindowId == windowState.id else { return }
@@ -253,7 +238,6 @@ struct WindowView: View {
     @ViewBuilder
     private func WindowBackground() -> some View {
         // Private windows keep the neutral incognito accent, never the space's color.
-        // Neutral unless the person picks a color with Edit Theme Color.
         let accent = windowState.isIncognito
             ? SpaceGradient.incognito.primaryColor
             : spaceAccentHex.map { SpaceGradient.accent(hex: $0).primaryColor } ?? SpaceGradient.neutral.primaryColor
@@ -261,15 +245,12 @@ struct WindowView: View {
 
         SpaceChromeBackground(theme: spaceTheme, accent: accent, isActive: isActive)
             .spaceThemeAppearance(spaceTheme)
-            .animation(NookDesign.Motion.standard, value: windowState.spaceID)
-            .animation(NookDesign.Motion.standard, value: windowState.spaceDraftTheme == nil)
             // Private windows lay black (dark) or the private navy (light) over all chrome, so
             // they are never mistaken for a regular window.
             .privateChrome(windowState.isIncognito)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .backgroundDraggable()
             .environment(windowState)
-            .animation(NookDesign.Motion.standard, value: isActive)
     }
 
     @ViewBuilder
@@ -359,17 +340,6 @@ struct WindowView: View {
 
                 WebsiteView()
                     .zIndex(2000)
-                    .overlay(alignment: .topTrailing) {
-                        if windowState.isPortraitCaptureVisible,
-                           let session = browserManager.tabs.selectedSession(in: windowState) {
-                            PortraitCaptureView(session: session)
-                                .environmentObject(browserManager)
-                                .environment(windowState)
-                                .padding(NookDesign.Spacing.md)
-                                .transition(.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity))
-                                .zIndex(2600)
-                        }
-                    }
                 }
                 // The loading indicator sits in the window's top inset, outside the frame
                 // whose edges cast the shadow.
@@ -488,5 +458,16 @@ final class TrafficLightsView: NSView {
             window?.standardWindowButton(type)?.isHidden = !visible || exitingFullScreen
             window?.standardWindowButton(type)?.alphaValue = alpha
         }
+    }
+}
+
+/// Toasts and the zoom popup share the find bar's corner: while it is open they sit under it
+/// rather than over it (find's 12 pt inset and 46 pt pill, then an 8 pt gap, less their own 10).
+private struct BelowFindBar: ViewModifier {
+    @ObservedObject var findManager: FindManager
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, findManager.isFindBarVisible ? 56 : 0)
     }
 }

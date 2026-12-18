@@ -118,11 +118,14 @@ public final class CloudSyncEngine: CKSyncEngineDelegate {
         log.notice("Sync engine started, \(self.snapshot.items.count) item(s) known from iCloud")
         // The engine fetches on its own schedule; ask once now, so a launch always ends in a
         // complete fetch and the delegate's end-of-fetch work (repair, one list) runs on it.
-        Task { [weak self] in
+        // Detached: a call awaited from a task started inside a delegate callback (start can run
+        // from one, on an account change) trips CloudKit's "BUG IN CLIENT" trap and ends the app.
+        let log = self.log
+        Task.detached {
             do {
                 try await engine.fetchChanges()
             } catch {
-                self?.log.error("Launch fetch failed: \(error.localizedDescription, privacy: .public)")
+                log.error("Launch fetch failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -190,11 +193,15 @@ public final class CloudSyncEngine: CKSyncEngineDelegate {
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(deviceRecordID)])
         // The engine sends when the system next schedules it, which can be many minutes away.
         // A tab list that old is wrong on the other device, so ask for this send now.
-        Task { [weak self] in
+        // Detached, never a plain Task: this runs from delegate callbacks too, and a plain Task
+        // inherits the callback's context, so CloudKit trapped ("Cannot await a call into
+        // CKSyncEngine from within a delegate callback") and the Mac quit, many times a day.
+        let log = self.log
+        Task.detached {
             do {
                 try await engine.sendChanges()
             } catch {
-                self?.log.error("Device tabs send failed: \(error.localizedDescription, privacy: .public)")
+                log.error("Device tabs send failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }

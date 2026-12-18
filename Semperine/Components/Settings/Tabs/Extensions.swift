@@ -9,6 +9,7 @@
 import AppKit
 import SwiftUI
 import NookDesign
+import NookUI
 import NookWeb
 import NookSettings
 
@@ -26,65 +27,43 @@ struct ExtensionsSettingsView: View {
 
     var body: some View {
         Form {
-            if sets.count > 1, let shownSet {
-                Section {
-                    Picker("Profiles", selection: shownSet) {
-                        ForEach(sets, id: \.set) { choice in
-                            Text(choice.members.compactMap { id in tabs.profiles.first { $0.id == id }?.name }.joined(separator: ", "))
-                                .tag(choice.set)
-                        }
+            // Tidied (owner, 2026-12-15): Install is a row's button, not a card of its own, and
+            // the empty state is that row alone.
+            Section {
+                LabeledContent(extensionManager.installedExtensions.isEmpty ? "No extensions installed" : "Add another extension") {
+                    Button("Install Extension…") {
+                        extensionManager.showExtensionInstallDialog()
                     }
+                    .buttonStyle(SettingsPillButtonStyle(prominent: true))
+                }
+            } header: {
+                Text("Extensions")
+            }
+
+            // A card for each extension (owner, 2026-12-15: one crowded row was messy): its
+            // name with the on switch, Private Browsing, then Remove.
+            ForEach(extensionManager.installedExtensions, id: \.id) { ext in
+                Section {
+                    ExtensionRowView(extension: ext, extensionManager: extensionManager)
+                        .environmentObject(browserManager)
                 }
             }
 
             Section {
-                Button("Install Extension...") {
-                    extensionManager.showExtensionInstallDialog()
-                }
-                .buttonStyle(.borderedProminent)
-            }
-
-            if extensionManager.installedExtensions.isEmpty && !showSafariSection {
-                Section {
-                    VStack(spacing: NookDesign.Spacing.lg) {
-                        Image(systemName: "puzzlepiece.extension")
-                            .font(NookDesign.Font.hero)
-                            .foregroundStyle(.secondary)
-                        Text("No Extensions Installed")
-                            .font(NookDesign.Font.titleLarge)
-                        Text("Install browser extensions to enhance your browsing experience")
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            } else {
-                Section("Installed Extensions") {
-                    ForEach(extensionManager.installedExtensions, id: \.id) { ext in
-                        ExtensionRowView(extension: ext, extensionManager: extensionManager)
-                            .environmentObject(browserManager)
-                    }
-                }
-            }
-
-            Section {
-                if isScanningSafari {
-                    HStack(spacing: NookDesign.Spacing.md) {
+                LabeledContent("Web extensions from Safari apps on this Mac") {
+                    if isScanningSafari {
                         ProgressView()
                             .controlSize(.small)
-                        Text("Scanning...")
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Button("Scan for Safari Extensions") {
-                        scanForSafariExtensions()
+                    } else {
+                        Button("Scan Again") {
+                            scanForSafariExtensions()
+                        }
                     }
                 }
 
                 if showSafariSection {
                     if safariExtensions.isEmpty {
-                        Text("No Safari Web Extensions found on this Mac.")
-                            .font(NookDesign.Font.caption)
+                        Text("None found.")
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(safariExtensions) { ext in
@@ -105,7 +84,7 @@ struct ExtensionsSettingsView: View {
                 Text("Safari Extensions")
             }
         }
-        .formStyle(.grouped)
+        .settingsForm()
         .onAppear {
             if safariExtensions.isEmpty && !isScanningSafari {
                 scanForSafariExtensions()
@@ -183,7 +162,7 @@ private struct SafariExtensionRowView: View {
                 Button("Install") {
                     onInstall()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(SettingsPillButtonStyle())
             }
         }
     }
@@ -196,87 +175,68 @@ private struct ExtensionRowView: View {
     /// The extension set this row's extension is installed in.
     let extensionManager: ExtensionManager
     @EnvironmentObject var browserManager: BrowserManager
+    @Environment(\.nookSettings) private var settings
 
     var body: some View {
-        HStack(spacing: NookDesign.Spacing.lg) {
-            // Extension icon
-            Group {
-                if let iconPath = `extension`.iconPath,
-                    let nsImage = NSImage(contentsOfFile: iconPath)
-                {
-                    Image(nsImage: nsImage)
-                        .resizable()
-                } else {
-                    Image(systemName: "puzzlepiece.extension")
-                        .foregroundStyle(.blue)
-                }
-            }
-            .frame(
-                width: NookDesign.Size.settingsIcon,
-                height: NookDesign.Size.settingsIcon
-            )
-            .background(NookDesign.Surface.raised)
-            .clipShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
-
-            // Extension info
-            VStack(alignment: .leading, spacing: NookDesign.Spacing.xxs) {
-                Text(`extension`.name)
-                    .font(NookDesign.Font.label)
-                    .lineLimit(1)
-
-                HStack(spacing: NookDesign.Spacing.md) {
-                    Text("v\(`extension`.version)")
+        Toggle(isOn: Binding(
+            get: { `extension`.isEnabled },
+            set: { $0 ? extensionManager.enableExtension(`extension`.id) : extensionManager.disableExtension(`extension`.id) }
+        )) {
+            HStack(spacing: NookDesign.Spacing.md) {
+                icon
+                VStack(alignment: .leading, spacing: NookDesign.Spacing.xxs) {
+                    Text(`extension`.name)
+                        .font(NookDesign.Tab.font)
+                        .lineLimit(1)
+                    Text(details)
                         .font(NookDesign.Font.caption)
                         .foregroundStyle(.secondary)
-
-                    if let description = `extension`.description {
-                        Text("•")
-                            .font(NookDesign.Font.caption)
-                            .foregroundStyle(.secondary)
-                        Text(description)
-                            .font(NookDesign.Font.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                        .lineLimit(1)
                 }
-
-                Toggle(
-                    "Allow in Private Browsing",
-                    isOn: Binding(
-                        get: { `extension`.allowsPrivateBrowsing },
-                        set: { extensionManager.setAllowsPrivateBrowsing(`extension`.id, allowed: $0) }
-                    )
-                )
-                .toggleStyle(.checkbox)
-                .font(NookDesign.Font.caption)
-            }
-
-            Spacer()
-
-            // Controls
-            HStack(spacing: NookDesign.Spacing.md) {
-                Toggle(
-                    "Enabled",
-                    isOn: Binding(
-                        get: { `extension`.isEnabled },
-                        set: { isEnabled in
-                            if isEnabled {
-                                extensionManager.enableExtension(`extension`.id)
-                            } else {
-                                extensionManager.disableExtension(`extension`.id)
-                            }
-                        }
-                    )
-                )
-                .labelsHidden()
-
-                Button("Remove") {
-                    extensionManager.uninstallExtension(`extension`.id)
-                }
-                .buttonStyle(.bordered)
-                .foregroundStyle(.red)
             }
         }
+        .accessibilityLabel(`extension`.name)
+
+        // Its button at the sidebar's foot; This Page no longer lists extensions (2026-12-15).
+        Toggle("Show in Sidebar", isOn: Binding(
+            get: { settings.pinnedExtensionIDs.contains(`extension`.id) },
+            set: { on in
+                settings.pinnedExtensionIDs.removeAll { $0 == `extension`.id }
+                if on { settings.pinnedExtensionIDs.append(`extension`.id) }
+            }
+        ))
+
+        Toggle("Allow in Private Browsing", isOn: Binding(
+            get: { `extension`.allowsPrivateBrowsing },
+            set: { extensionManager.setAllowsPrivateBrowsing(`extension`.id, allowed: $0) }
+        ))
+
+        Button("Remove", role: .destructive) {
+            extensionManager.uninstallExtension(`extension`.id)
+        }
+        .buttonStyle(SettingsPillButtonStyle())
+        .accessibilityLabel("Remove \(`extension`.name)")
+    }
+
+    private var details: String {
+        ["v\(`extension`.version)", `extension`.description].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var icon: some View {
+        Group {
+            if let iconPath = `extension`.iconPath, let nsImage = NSImage(contentsOfFile: iconPath) {
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+            } else {
+                Image(systemName: "puzzlepiece.extension")
+                    .font(NookDesign.Font.titleLarge)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: NookDesign.Size.settingsIcon, height: NookDesign.Size.settingsIcon)
+        .clipShape(NookDesign.Radius.shape(NookDesign.Radius.sm))
     }
 }
 

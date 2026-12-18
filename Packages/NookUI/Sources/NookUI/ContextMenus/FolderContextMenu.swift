@@ -67,6 +67,16 @@ struct FolderContextMenu: View {
                     Label("Expand All Folders", systemImage: "rectangle.expand.vertical")
                 }
             }
+            // The folder and everything in it become bookmarks: synced, out of the sidebar,
+            // opened from the Bookmarks button. Their pages end.
+            if let windowState, !tabs.isBookmark(itemID), tabs.bookmarksParent(in: windowState) != nil {
+                Divider()
+                Button {
+                    tabs.moveToBookmarks(itemID, in: windowState)
+                } label: {
+                    Label("Move to Bookmarks", systemImage: "bookmark")
+                }
+            }
             Divider()
             Button(role: .destructive) {
                 tabs.close(itemID)

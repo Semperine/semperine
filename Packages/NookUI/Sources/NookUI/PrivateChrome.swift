@@ -3,30 +3,22 @@
 //  PrivateChrome.swift
 //  NookUI
 //
-//  The colour laid over a Mac private window's chrome: pure black while the app is dark, and
-//  the private navy (`Surface.privateTint`) while it is light (owner, 2026-12-08: the navy on
-//  the dark appearance read as barely different from it). A private window is always dark
-//  itself, so the app's appearance decides, not the window's: the system's, or the one chosen
-//  in Settings, which sets the app's.
+//  The colour of a Mac private window's chrome: `Surface.privateWindow`, near black with the
+//  slightest blue, solid, in either appearance (owner, 2026-12-12: "make private windows match
+//  too, not pure black", then the phone's navy was far too blue: "basically black on private
+//  with the slightest blue tint").
 //
 
 #if os(macOS)
-import AppKit
 import SwiftUI
 import NookDesign
 
 struct PrivateChromeOverlay: ViewModifier {
     let isPrivate: Bool
 
-    @State private var appIsDark = true
-
     func body(content: Content) -> some View {
         content
-            .overlay(isPrivate ? (appIsDark ? Color.black : NookDesign.Surface.privateTint) : Color.clear)
-            // Sends the current appearance at once, then each change of it.
-            .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { appearance in
-                appIsDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            }
+            .overlay(isPrivate ? NookDesign.Surface.privateWindow : Color.clear)
     }
 }
 

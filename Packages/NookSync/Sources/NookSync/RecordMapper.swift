@@ -68,7 +68,9 @@ public enum RecordMapper {
         case .folder:
             record["kind"] = "folder"
             record.encryptedValues["url"] = nil
-            record.encryptedValues["pageTitle"] = nil
+            // A folder's colour rides in the field folders never used, so the schema needs no
+            // new field and older builds ignore it.
+            record.encryptedValues["pageTitle"] = item.tint
         }
         return record
     }
@@ -83,9 +85,11 @@ public enum RecordMapper {
               let kindRaw = record["kind"] as? String
         else { return nil }
         let kind: ItemKind
+        var tint: String?
         switch kindRaw {
         case "folder":
             kind = .folder
+            tint = record.encryptedValues["pageTitle"] as? String
         case "tab":
             guard let urlRaw = record.encryptedValues["url"] as? String,
                   let url = URL(string: urlRaw) else { return nil }
@@ -99,7 +103,8 @@ public enum RecordMapper {
                     kind: kind,
                     customTitle: record.encryptedValues["customTitle"] as? String,
                     modifiedAt: modifiedAt,
-                    deletedAt: record["deletedAt"] as? Date)
+                    deletedAt: record["deletedAt"] as? Date,
+                    tint: tint)
     }
 
     // MARK: - Parent encoding
@@ -108,6 +113,7 @@ public enum RecordMapper {
         switch parent {
         case .favorites(let spaceID): return "favorites:\(spaceID.uuidString)"
         case .pinned(let spaceID): return "pinned:\(spaceID.uuidString)"
+        case .bookmarks(let spaceID): return "bookmarks:\(spaceID.uuidString)"
         case .folder(let itemID): return "folder:\(itemID.uuidString)"
         case .tabs: return nil
         }
@@ -119,6 +125,7 @@ public enum RecordMapper {
         switch parts[0] {
         case "favorites": return .favorites(spaceID: id)
         case "pinned": return .pinned(spaceID: id)
+        case "bookmarks": return .bookmarks(spaceID: id)
         case "folder": return .folder(itemID: id)
         default: return nil
         }

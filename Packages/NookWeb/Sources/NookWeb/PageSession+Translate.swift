@@ -43,9 +43,10 @@ extension PageSession {
     }
 
     /// The name of the language pages are translated into: the reader's first preferred
-    /// language, as "English" rather than "English (United States)".
+    /// language, as "English" rather than "English (United States)". Named in English, as the
+    /// app's own words are: "Translate to French", never "Translate to français".
     public static var translationTargetName: String {
-        PageLanguage.reader.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) }
+        PageLanguage.reader.languageCode.flatMap { Locale(identifier: "en").localizedString(forLanguageCode: $0.identifier) }
             ?? "Your Language"
     }
 

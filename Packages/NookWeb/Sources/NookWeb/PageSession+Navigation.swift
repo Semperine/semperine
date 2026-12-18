@@ -50,6 +50,10 @@ extension PageSession: WKNavigationDelegate {
         didCommit navigation: WKNavigation!
     ) {
         loadingState = .didCommit
+        #if os(macOS)
+        // A page paints its own background from its first commit on; a blank page paints none.
+        webView.setDrawsPageBackground(!Self.isBlankPage(webView.url))
+        #endif
         locationAnswersThisPage = [:]
         loadError = nil
         nookBeganNavigation = false
@@ -561,6 +565,11 @@ extension PageSession: WKNavigationDelegate {
 
         if navigationResponse.isForMainFrame {
             pageAskedNotToStore = http?.value(forHTTPHeaderField: "Cache-Control")?.lowercased().contains("no-store") == true
+            mainResponse = http.map { http in
+                var headers: [String: String] = [:]
+                for case (let name as String, let value as String) in http.allHeaderFields { headers[name.lowercased()] = value }
+                return (http.url?.absoluteString ?? "", http.statusCode, headers)
+            }
         }
         decisionHandler(.allow)
     }

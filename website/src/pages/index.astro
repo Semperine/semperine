@@ -1,182 +1,376 @@
 ---
 import Base from '../layouts/Base.astro';
+import { macDownload, iPhoneTestFlight } from '../links';
 
-const title = 'Semperine: a private browser for Mac and iPhone';
+const title = 'Semperine: a browser that minds its own business';
 const description =
-  'Semperine is a web browser for Mac and iPhone with zero AI features and zero tracking. Private tabs keep nothing, and your spaces sync through your own iCloud.';
+  'A web browser for Mac and iPhone that minds its own business: your tabs and the page, the same on both, with nothing watching, selling or thinking for you.';
 
 // Line icons, drawn in currentColor.
 const icon = {
-  noAI: '<path d="M12 3.5l1.7 4.8 4.8 1.7-4.8 1.7L12 16.5l-1.7-4.8L5.5 10l4.8-1.7z"/><path d="M4 4l16 16"/>',
+  shield: '<path d="M12 3l7.5 3v5.2c0 4.6-3.1 8.3-7.5 9.8-4.4-1.5-7.5-5.2-7.5-9.8V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  hand: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
   eyeOff:
     '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c5 0 8.5 4.3 9.5 7-.4 1-1.1 2.2-2.1 3.3M6.6 6.6C4.6 7.9 3.1 10 2.5 12c1 2.7 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
-  shield: '<path d="M12 3l7.5 3v5.2c0 4.6-3.1 8.3-7.5 9.8-4.4-1.5-7.5-5.2-7.5-9.8V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  erase: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/><path d="M3 3l18 18"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
   cloud: '<path d="M7.5 19h9.5a4.5 4.5 0 0 0 .7-8.9A6 6 0 0 0 6.2 9.6 4.7 4.7 0 0 0 7.5 19z"/>',
-  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>',
-  handoff: '<path d="M4 8.5h14M14.5 5l3.5 3.5-3.5 3.5"/><path d="M20 15.5H6M9.5 12L6 15.5 9.5 19"/>',
-  bolt: '<path d="M13.5 2.5L5 13.5h6l-1 8 8.5-11h-6z"/>',
-  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
-  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  command:
+    '<path d="M9 6v12M15 6v12M6 9h12M6 15h12"/><path d="M9 9H7.5A1.5 1.5 0 1 1 9 7.5zM15 9h1.5A1.5 1.5 0 1 0 15 7.5zM9 15H7.5A1.5 1.5 0 1 0 9 16.5zM15 15h1.5a1.5 1.5 0 1 1-1.5 1.5z"/>',
+  back: '<path d="M14.5 6l-6 6 6 6"/>',
+  forward: '<path d="M9.5 6l6 6-6 6"/>',
+  reload: '<path d="M19 12a7 7 0 1 1-2-4.9M19 4.5V8h-3.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  ellipsis:
-    '<circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+  bookmark: '<path d="M7 4h10v16l-5-3.5L7 20z"/>',
+  down: '<path d="M6 9.5l6 6 6-6"/>',
+  arrow: '<path d="M12 4.5v12M7 12l5 5 5-5M5 20h14"/>',
+  laptop: '<rect x="4.5" y="5" width="15" height="10.5" rx="2"/><path d="M2.5 19h19"/>',
+  phone: '<rect x="7" y="2.8" width="10" height="18.4" rx="2.6"/><path d="M10.5 18h3"/>',
+  sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
 };
 
 const svg = (paths: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 
-const synced = ['Spaces', 'Favorites', 'Pinned tabs', 'Folders'];
+// Only what the apps leave out today, and only what a person would recognise.
+const leftOut = [
+  'AI assistant',
+  'AI summaries',
+  'Accounts',
+  'Analytics',
+  'Sponsored tiles',
+  'Themes',
+  'Split view',
+  'Widgets and feeds',
+  'Crypto wallet',
+  'Rewards points',
+  'Shopping assistant',
+];
+
+// What Arc's sidebar becomes, as the Mac's import does it.
+const arcMap = [
+  { from: 'Favorites', to: 'Pinned tabs', note: 'Synced to your iPhone' },
+  { from: 'Spaces', to: 'Bookmark folders', note: 'Each in its space’s colour' },
+  { from: 'Today tabs', to: 'Tabs', note: 'Right where you left them' },
+];
+
+// The good parts of other browsers, named plainly.
+const kept = [
+  { icon: icon.sidebar, title: 'From Arc', text: 'Tabs down the side, pinned tabs above the line, and a command bar in the middle of the screen.' },
+  { icon: icon.compass, title: 'From Safari', text: 'Apple’s own engine, light on battery, with your passwords on iPhone.' },
+  { icon: icon.shield, title: 'From the privacy browsers', text: 'Ads and trackers blocked, tracking tags cut from links, and Global Privacy Control.' },
+];
+
+// A few of the Mac's keys, as the shortcuts sheet names them.
+const keys = [
+  { key: 'T', name: 'New tab' },
+  { key: 'L', name: 'Address' },
+  { key: 'B', name: 'Bookmarks' },
+  { key: 'D', name: 'Pin tab' },
+  { key: '/', name: 'Every shortcut' },
+];
+
+const faq = [
+  {
+    q: 'Is it really free?',
+    a: 'Yes. No account, no subscription, no ads, and nothing to upgrade to.',
+  },
+  {
+    q: 'Why no AI?',
+    a: 'A browser sees everything you read. Semperine sends none of it to a model, and there is no chatbot or summary waiting to. Translation runs on your device with Apple’s own.',
+  },
+  {
+    q: 'Will my passwords work?',
+    a: 'On iPhone, yes: Apple’s Passwords fills your sign-ins above the keyboard. On Mac, Apple turns on its Passwords helper for new browsers in a macOS update, and Semperine is on its list.',
+  },
+  {
+    q: 'What syncs between my Mac and iPhone?',
+    a: 'Pinned tabs and your bookmarks, with their folders and colours, through your own private iCloud. Everyday tabs stay on the device you opened them on.',
+  },
+  {
+    q: 'Does it translate into my language?',
+    a: 'Yes. A page in another language is translated into your device’s language as it loads, on the device itself. A ring in the address fills while it works.',
+  },
+  {
+    q: 'Can I bring my tabs from Arc?',
+    a: 'Yes, on Mac: Import from Arc is in the Semperine menu, and in setup. Your favorites become pinned tabs and your spaces become bookmark folders. Passwords stay with Apple’s Passwords or wherever you keep them.',
+  },
+  {
+    q: 'Does it run Chrome extensions?',
+    a: 'On Mac, many extensions from the Chrome Web Store install and run. The iPhone app has none, by design.',
+  },
+];
+
+const privacy = [
+  { icon: icon.shield, title: 'Ads and trackers, blocked', text: 'A built-in blocker stops ads, trackers and cookie pop-ups.' },
+  { icon: icon.link, title: 'Clean links', text: 'Links you copy or share leave their tracking tags behind. AMP links go to the real page.' },
+  { icon: icon.hand, title: 'Do not sell or share', text: 'Every site is sent Global Privacy Control, asking it to keep your data to itself.' },
+  { icon: icon.eyeOff, title: 'Private tabs keep nothing', text: 'No history, nothing synced. On iPhone they lock with Face ID and close on their own.' },
+  { icon: icon.lock, title: 'Lockdown for one site', text: 'Turn off the riskiest parts of the web for a site you do not trust.' },
+  { icon: icon.erase, title: 'Forget a site', text: 'Erase one site’s cookies, data and history at once.' },
+];
+
+const yours = [
+  { icon: icon.person, title: 'Nothing collected', text: 'No account and no analytics. What you browse never reaches us.' },
+  { icon: icon.globe, title: 'Translated on your device', text: 'Pages in another language are translated as they load, on your Mac or iPhone.' },
+  { icon: icon.cloud, title: 'Synced through your iCloud', text: 'Pinned tabs, folders and bookmarks follow you, in your own private iCloud.' },
+  { icon: icon.clock, title: 'Cleared when you leave', text: 'On iPhone, website data can clear itself whenever you leave the app.' },
+];
 
 const apple = [
   { icon: icon.compass, title: 'Built on WebKit', text: 'Apple’s own web engine, on Mac and on iPhone.' },
-  { icon: icon.handoff, title: 'Handoff', text: 'Hand the page you are reading on your iPhone to your other Apple devices.' },
-  { icon: icon.bolt, title: 'Shortcuts', text: 'On iPhone, New Tab and New Private Tab are ready for your own shortcuts.' },
+  { icon: icon.key, title: 'Your passwords', text: 'On iPhone, Apple’s Passwords fill your sign-ins above the keyboard.' },
+  { icon: icon.check, title: 'Your default browser', text: 'On iPhone, every link you tap can open in Semperine.' },
 ];
 ---
 
 <Base title={title} description={description} path="/" shareTitle="Semperine">
-  <p slot="header" class="pill"><span class="dot" aria-hidden="true"></span>In private testing</p>
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <p class="eyebrow rise">For Mac and iPhone</p>
+    <h1 id="hero-title" class="rise d1">A browser that minds<br />its own business.</h1>
+    <p class="lede rise d2">
+      Your tabs and the page, the same on your Mac and your iPhone. Nothing watching what you read,
+      nothing selling it, nothing trying to think for you.
+    </p>
+    <div class="actions rise d3">
+      <a class="button" href={macDownload}><Fragment set:html={svg(icon.laptop)} />Download for Mac</a>
+      <a class="button quiet" href={iPhoneTestFlight} rel="noopener"><Fragment set:html={svg(icon.phone)} />Get the iPhone beta</a>
+    </div>
+    <p class="note rise d3">Free, with no account. macOS 15.5 and iOS 26 or later.</p>
 
-      <section class="hero wrap" aria-labelledby="hero-title">
-        <img class="orb" src="/orb.webp" alt="The Semperine app icon: a blue orb." width="168" height="168" />
-        <h1 id="hero-title" class="rise d1">A private browser for Mac and iPhone.</h1>
-        <p class="lede rise d2">A web browser that keeps what you do to yourself.</p>
-        <ul class="chips rise d3" aria-label="At a glance">
-          <li><Fragment set:html={svg(icon.noAI)} />Zero AI</li>
-          <li><Fragment set:html={svg(icon.eyeOff)} />Zero tracking</li>
-          <li><Fragment set:html={svg(icon.lock)} />Fully private</li>
-        </ul>
-        <div class="bar-demo rise d4" aria-hidden="true">
-          <div class="field">
-            <Fragment set:html={svg(icon.search)} />
-            <span>Search or address</span>
-            <Fragment set:html={svg(icon.ellipsis)} />
+    <div class="stage rise d4" aria-hidden="true">
+      <div class="window">
+        <div class="sidebar">
+          <div class="top">
+            <span class="lights"><i></i><i></i><i></i></span>
+            <Fragment set:html={svg(icon.back)} />
+            <Fragment set:html={svg(icon.forward)} />
+            <Fragment set:html={svg(icon.reload)} />
+            <Fragment set:html={svg(icon.bookmark)} />
+            <Fragment set:html={svg(icon.plus)} />
           </div>
-          <div class="plus"><Fragment set:html={svg(icon.plus)} /></div>
+          <div class="address">semperine.app<span>/notes</span></div>
+          <div class="row"><span class="icon" style="--c:#0a92fa"></span>Inbox</div>
+          <div class="row"><span class="icon" style="--c:#34c47c"></span>Calendar</div>
+          <hr />
+          <div class="row current"><span class="icon" style="--c:#8e7cf0"></span>Field notes</div>
+          <div class="row"><span class="icon" style="--c:#f2a23a"></span>Sunday recipes</div>
+          <div class="row"><span class="icon" style="--c:#e2577a"></span>Trail maps</div>
+          <div class="row"><span class="icon"></span>A long read, for later</div>
         </div>
-      </section>
-
-      <section class="wrap" aria-label="No AI, on your device">
-        <div class="grid two">
-          <article class="card feature">
-            <div class="icon-badge"><Fragment set:html={svg(icon.noAI)} /></div>
-            <h2>Zero AI.</h2>
-            <p>No assistant, no chatbot, no summaries. Semperine has no AI features at all.</p>
-          </article>
-          <article class="card feature">
-            <div class="icon-badge"><Fragment set:html={svg(icon.mic)} /></div>
-            <h2>On your device.</h2>
-            <p>Translation and dictation run on your device only. What you read and say stays with you.</p>
-          </article>
+        <div class="page">
+          <div class="title"></div>
+          <i style="width:92%"></i>
+          <i style="width:86%"></i>
+          <i style="width:64%"></i>
+          <div class="image"></div>
         </div>
-      </section>
+      </div>
+    </div>
+  </section>
 
-      <section class="wrap" aria-labelledby="private-title">
-        <div class="card private feature">
-          <div class="private-layout">
+  <section class="section wrap" id="arc" aria-labelledby="arc-title">
+    <div class="section-head">
+      <p class="eyebrow">Leaving Arc</p>
+      <h2 id="arc-title">Arc is closing.<br />Bring your sidebar.</h2>
+      <p>One step on the Mac brings your Arc sidebar over, in Semperine’s shape. Then the same tabs are on your iPhone.</p>
+    </div>
+    <figure class="arc-map" aria-label="What Arc's sidebar becomes in Semperine">
+      {
+        arcMap.map((row) => (
+          <div class="pair">
+            <span class="from">{row.from}</span>
+            <Fragment set:html={svg(icon.forward)} />
+            <span class="to">
+              {row.to}
+              <small>{row.note}</small>
+            </span>
+          </div>
+        ))
+      }
+      <figcaption>Semperine menu, Import from Arc.</figcaption>
+    </figure>
+    <h3 class="sub-head">The good parts, kept.</h3>
+    <ul class="features">
+      {
+        kept.map((f) => (
+          <li>
+            <span class="chip"><Fragment set:html={svg(f.icon)} /></span>
             <div>
-              <div class="icon-badge"><Fragment set:html={svg(icon.eyeOff)} /></div>
-              <h2 id="private-title">Private tabs keep nothing.</h2>
-              <p>Open a private tab and browse. When you close it, it’s gone.</p>
-              <ul class="facts">
-                <li><Fragment set:html={svg(icon.check)} />No history, and nothing synced</li>
-                <li><Fragment set:html={svg(icon.lock)} />On iPhone, locks with Face ID the moment you leave</li>
-                <li><Fragment set:html={svg(icon.clock)} />On iPhone, closes on its own after a time you choose</li>
-              </ul>
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
             </div>
-            <div class="private-demo" aria-hidden="true">
-              <div class="demo-head">
-                <span>Private</span>
-                <Fragment set:html={svg(icon.eyeOff)} />
-              </div>
-              <p class="empty">Nothing is saved or synced, and it locks when you leave.</p>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="section wrap" aria-labelledby="left-out-title">
+    <div class="section-head">
+      <p class="eyebrow">Left out, on purpose</p>
+      <h2 id="left-out-title">Less browser.<br />More web.</h2>
+      <p>Every browser keeps adding. Semperine kept subtracting, until only what you reach for every day was left.</p>
+    </div>
+    <ul class="left-out" aria-label="Not in Semperine">
+      {leftOut.map((item) => <li>{item}</li>)}
+    </ul>
+  </section>
+
+  <section class="section wrap" id="privacy" aria-labelledby="privacy-title">
+    <div class="section-head">
+      <p class="eyebrow">Privacy</p>
+      <h2 id="privacy-title">Your business is<br />none of theirs.</h2>
+      <p>Ads, trackers and tracking links are stopped before they start. There is nothing to turn on.</p>
+    </div>
+    <figure class="clean-link" aria-label="A shared link loses its tracking tags">
+      <div class="link before" aria-hidden="true">
+        <span class="host">example.com</span><span class="path">/story</span><span class="junk">?utm_source=feed&amp;utm_campaign=spring&amp;fbclid=IwAR2xQ9</span>
+      </div>
+      <div class="step" aria-hidden="true"><Fragment set:html={svg(icon.copy)} />Copy Link</div>
+      <div class="link after" aria-hidden="true">
+        <span class="host">example.com</span><span class="path">/story</span><span class="done"><Fragment set:html={svg(icon.check)} /></span>
+      </div>
+      <figcaption>Share the link. Not the tracking.</figcaption>
+    </figure>
+    <ul class="features">
+      {
+        privacy.map((f) => (
+          <li>
+            <span class="chip"><Fragment set:html={svg(f.icon)} /></span>
+            <div>
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
             </div>
-          </div>
-        </div>
-      </section>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
 
-      <section class="wrap" aria-label="Blocking and sync">
-        <div class="grid two">
-          <article class="card feature">
-            <div class="icon-badge"><Fragment set:html={svg(icon.shield)} /></div>
-            <h2>Ads and trackers, blocked.</h2>
-            <p>A content blocker is built in. Pages load without the ads, trackers and cookie pop-ups that follow you around, and links you copy or share leave their tracking behind.</p>
-            <ul class="mini-list" aria-label="What the content blocker stops">
-              {
-                [
-                  ['Ads', 'Blocked'],
-                  ['Trackers', 'Blocked'],
-                  ['Cookie pop-ups', 'Hidden'],
-                  ['Link tracking', 'Removed'],
-                ].map(([item, tag]) => (
-                  <li>
-                    <span>{item}</span>
-                    <span class="tag">{tag}</span>
-                  </li>
-                ))
-              }
-            </ul>
-          </article>
-          <article class="card feature">
-            <div class="icon-badge"><Fragment set:html={svg(icon.cloud)} /></div>
-            <h2>Your spaces, on every device.</h2>
-            <p>Your spaces, favorites, pinned tabs and folders sync between your Mac and iPhone through your own iCloud.</p>
-            <table class="sync-table" aria-label="What syncs">
-              <tbody>
-                <tr class="sync-row head">
-                  <td><span class="sr-only">Item</span></td>
-                  <th class="col" scope="col">Mac</th>
-                  <th class="col" scope="col">iPhone</th>
-                </tr>
-                {
-                  synced.map((item) => (
-                    <tr class="sync-row">
-                      <th scope="row">{item}</th>
-                      <td class="col">
-                        <Fragment set:html={svg(icon.check)} />
-                        <span class="sr-only">Yes</span>
-                      </td>
-                      <td class="col">
-                        <Fragment set:html={svg(icon.check)} />
-                        <span class="sr-only">Yes</span>
-                      </td>
-                    </tr>
-                  ))
-                }
-              </tbody>
-            </table>
-          </article>
-        </div>
-      </section>
+  <section class="section wrap" id="iphone" aria-labelledby="phone-title">
+    <div class="section-head">
+      <p class="eyebrow">iPhone</p>
+      <h2 id="phone-title">Everything within<br />thumb’s reach.</h2>
+      <p>The whole browser is one bar at the bottom of the screen. Swipe up for your tabs. Private ones wait behind Face ID.</p>
+    </div>
+    <div class="phones">
+      <figure>
+        <div class="phone"><img src="/shots/rest.jpg" width="599" height="1304" loading="lazy" decoding="async" alt="Semperine on iPhone: a Wikipedia article about Lisbon, with one bar at the foot holding the address and a plus." /></div>
+        <figcaption>Just the page.</figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img src="/shots/list.jpg" width="599" height="1304" loading="lazy" decoding="async" alt="The tab list risen over the page: two pinned tabs above a line, then three tabs, the current one on a plate." /></div>
+        <figcaption>Swipe up. Every tab.</figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img src="/shots/private.jpg" width="599" height="1304" loading="lazy" decoding="async" alt="Private tabs, near black, their rows blurred behind an Unlock button and Close Private Tabs." /></div>
+        <figcaption>Step away. It locks.</figcaption>
+      </figure>
+    </div>
+  </section>
 
-      <section class="wrap" aria-labelledby="apple-title">
-        <div class="section-head">
-          <h2 id="apple-title" class="eyebrow">Made for Apple devices</h2>
-        </div>
-        <ul class="rows">
-          {
-            apple.map((row) => (
-              <li>
-                <div class="icon-badge">
-                  <Fragment set:html={svg(row.icon)} />
-                </div>
-                <div>
-                  <h3>{row.title}</h3>
-                  <p>{row.text}</p>
-                </div>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
+  <section class="section wrap" aria-labelledby="yours-title">
+    <div class="section-head">
+      <p class="eyebrow">Zero AI</p>
+      <h2 id="yours-title">Intelligence<br />not included.</h2>
+      <p>No chatbot, no summaries, no assistant reading over your shoulder. Just you and the page.</p>
+    </div>
+    <figure class="translate" aria-label="A page translated on the device">
+      <div class="bar" aria-hidden="true">
+        <span class="host">jornal.pt</span><span class="path">/lisboa</span>
+        <span class="ring"><b>文A</b></span>
+      </div>
+      <div class="lines" aria-hidden="true">
+        <p class="was">O porto de Lisboa abre-se ao Atlântico.</p>
+        <p class="now">Lisbon’s harbour opens onto the Atlantic.</p>
+        <i style="width:88%"></i>
+        <i style="width:72%"></i>
+      </div>
+      <figcaption>Translated as it loads, on your Mac or iPhone. Nothing leaves it.</figcaption>
+    </figure>
+    <ul class="features">
+      {
+        yours.map((f) => (
+          <li>
+            <span class="chip"><Fragment set:html={svg(f.icon)} /></span>
+            <div>
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
 
-      <section class="closing wrap" aria-labelledby="closing-title">
-        <img class="orb" src="/orb.webp" alt="" width="72" height="72" />
-        <h2 id="closing-title">Coming to Mac and iPhone.</h2>
-        <p>Semperine is in private testing. The source is public now, and the apps follow soon.</p>
-        <a class="get" href="/download">See downloads</a>
-      </section>
+  <section class="section wrap" aria-labelledby="apple-title">
+    <div class="section-head">
+      <p class="eyebrow">Mac and iPhone</p>
+      <h2 id="apple-title">Fluent in Apple.</h2>
+      <p>A real Mac app and a real iPhone app, made together on Apple’s own web engine. Not a web app in a costume.</p>
+    </div>
+    <figure class="keys" aria-label="A few of the Mac's keyboard shortcuts">
+      <ul>
+        {
+          keys.map((k) => (
+            <li>
+              <span class="caps"><kbd>⌘</kbd><kbd>{k.key}</kbd></span>
+              <span>{k.name}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <figcaption>Every shortcut on one sheet. Press ⌘/ to see it.</figcaption>
+    </figure>
+    <ul class="features">
+      {
+        apple.map((f) => (
+          <li>
+            <span class="chip"><Fragment set:html={svg(f.icon)} /></span>
+            <div>
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="section wrap" id="questions" aria-labelledby="faq-title">
+    <div class="section-head">
+      <p class="eyebrow">Questions</p>
+      <h2 id="faq-title">Fair questions.<br />Straight answers.</h2>
+    </div>
+    <div class="faq">
+      {
+        faq.map((item) => (
+          <details>
+            <summary>{item.q}<Fragment set:html={svg(icon.plus)} /></summary>
+            <p>{item.a}</p>
+          </details>
+        ))
+      }
+    </div>
+  </section>
+  <script is:inline src="/faq.js" defer></script>
+
+  <section class="closing wrap" aria-labelledby="closing-title">
+    <img class="orb" src="/orb.webp" alt="" width="64" height="64" />
+    <h2 id="closing-title">Browse like no one’s watching.<br />We certainly aren’t.</h2>
+    <p>Free, with no account. Try the public beta on Mac and iPhone.</p>
+    <div class="actions">
+      <a class="button" href={macDownload}><Fragment set:html={svg(icon.laptop)} />Download for Mac</a>
+      <a class="button quiet" href={iPhoneTestFlight} rel="noopener"><Fragment set:html={svg(icon.phone)} />Get the iPhone beta</a>
+    </div>
+  </section>
 </Base>

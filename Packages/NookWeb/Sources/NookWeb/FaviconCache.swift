@@ -9,7 +9,10 @@
 //  background queue.
 //
 
+import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import SwiftUI
 
 public final class FaviconCache: @unchecked Sendable {
@@ -100,7 +103,7 @@ public final class FaviconCache: @unchecked Sendable {
         insert(Entry(nsImage: image, image: SwiftUI.Image(platformImage: image)), for: key)
         guard toDisk else { return }
         // PNG encoding is CPU work, not I/O; do it on the caller.
-        guard let png = image.pngData() else { return }
+        guard let png = Self.flattenedPNG(image) ?? image.pngData() else { return }
         let url = fileURL(key)
         queue.async(flags: .barrier) {
             try? png.write(to: url)
@@ -169,7 +172,55 @@ public final class FaviconCache: @unchecked Sendable {
     }
 
     private func readFromDisk(_ key: String) -> PlatformImage? {
-        guard let data = try? Data(contentsOf: fileURL(key)) else { return nil }
-        return PlatformImage(data: data)
+        guard let data = try? Data(contentsOf: fileURL(key)), let image = PlatformImage(data: data) else { return nil }
+        // One stored before downloads were checked: drop it so the site's icon is fetched again.
+        guard Self.isVisible(image) else {
+            try? FileManager.default.removeItem(at: fileURL(key))
+            return nil
+        }
+        return image
+    }
+
+    /// The icon redrawn into a plain RGBA bitmap, then encoded. An `.ico` with a 1-bit mask
+    /// (Wikipedia's) draws solid, but encoded as it was decoded on the phone it kept only its
+    /// faint raw alpha, so it came back from disk a ghost.
+    static func flattenedPNG(_ image: PlatformImage) -> Data? {
+        #if os(macOS)
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        #else
+        guard let cg = image.cgImage else { return nil }
+        #endif
+        guard let context = CGContext(
+            data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard let flat = context.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, flat, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    /// False for an icon that decodes as next to nothing. Wikipedia's 16-colour `.ico` comes out of
+    /// the system decoder at about 5% opacity everywhere (seen 2026-12-14), a ghost of a W on any ground.
+    public static func isVisible(_ image: PlatformImage) -> Bool {
+        #if os(macOS)
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        #else
+        guard let cg = image.cgImage else { return false }
+        #endif
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let context = CGContext(
+            data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return true }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        var solid = 0
+        for i in stride(from: 3, to: pixels.count, by: 4) where pixels[i] > 128 { solid += 1 }
+        return solid >= 4
     }
 }

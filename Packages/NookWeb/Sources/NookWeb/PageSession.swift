@@ -285,6 +285,9 @@ public final class PageSession: NSObject, Identifiable {
     @ObservationIgnored var clickedRequestURLs: [URL] = []
     /// The page's main response said `Cache-Control: no-store`, so its text stays out of history.
     @ObservationIgnored var pageAskedNotToStore = false
+    /// The main page's response, in memory only, for Ura (Mac, Shift-Command-U), which names
+    /// the host and CDN from its headers. Header names are lowercased.
+    @ObservationIgnored public internal(set) var mainResponse: (url: String, status: Int, headers: [String: String])?
     @ObservationIgnored var hasFavicon: Bool = false
     @ObservationIgnored var faviconFetchInFlight: Bool = false
     @ObservationIgnored var faviconFetchKey: String?
@@ -530,12 +533,25 @@ public final class PageSession: NSObject, Identifiable {
         controller.add(self, contentWorld: Self.translateWorld, name: Self.translateHandlerName)
         webView.customUserAgent = PlatformUserAgent.custom
         // Let the web content control its own background so extension styles (like Dark
-        // Reader) can paint dark backgrounds. The themed background shows only while loading.
+        // Reader) can paint dark backgrounds. On the Mac nothing is painted until a page
+        // commits, so a page still loading, a blank page or one whose process ended shows the
+        // app's ground, not WebKit's neutral grey (owner, 2026-12-12: the page area looked like
+        // another app). The commit turns it on (`webView(_:didCommit:)`).
+        #if os(macOS)
+        webView.setDrawsPageBackground(false)
+        #else
         webView.setDrawsPageBackground(true)
+        #endif
         if developerModeOn { attachDevCaptureHandler(to: webView) }
         webView.isInspectable = developerModeOn
         webView.allowsLinkPreview = true
         webView.configuration.preferences.isFraudulentWebsiteWarningEnabled = true
+    }
+
+    /// No document of its own to show: nothing loaded yet, or about:blank.
+    static func isBlankPage(_ url: URL?) -> Bool {
+        guard let url else { return true }
+        return url.scheme == "about" && (url.absoluteString == "about:blank" || url.absoluteString.hasPrefix("about:blank#"))
     }
 
     /// Installs a WebKit-created popup view as this session's primary view. WebKit drives the
@@ -1022,11 +1038,22 @@ public final class PageSession: NSObject, Identifiable {
         do {
             let (data, response) = try await faviconSession.data(from: url)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-                  SecurityRules.isWebLink(http.url), data.count <= maxFaviconBytes else { return nil }
-            return PlatformImage(data: data)
+                  SecurityRules.isWebLink(http.url), data.count <= maxFaviconBytes,
+                  let image = PlatformImage(data: data), FaviconCache.isVisible(image) else { return nil }
+            return image
         } catch {
             return nil
         }
+    }
+
+    /// The site's own icon from its root, for a row whose page is not open: `/favicon.ico`, then
+    /// `/apple-touch-icon.png` for a site whose `.ico` does not decode (Wikipedia's).
+    public static func downloadRootIcon(for url: URL) async -> PlatformImage? {
+        for path in ["/favicon.ico", "/apple-touch-icon.png"] {
+            guard let root = URL(string: path, relativeTo: url)?.absoluteURL else { continue }
+            if let image = await downloadImage(from: root) { return image }
+        }
+        return nil
     }
 
     // MARK: - Context Menu

@@ -12,19 +12,18 @@ import SwiftUI
 import NookDesign
 import NookWeb
 
-/// Shrinks a control a little under the finger and springs it back.
+/// Dims a control under the finger, at once, with no shrink or spring back (owner,
+/// 2026-12-14: the press bounce goes too). `scale` is kept so callers need no change.
 struct BouncyPress: ButtonStyle {
     var scale: CGFloat = 0.92
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(NookDesign.Motion.press, value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
-/// Content that opens and closes by growing to its measured height, clipped, so rows slide out
-/// from under the row above instead of popping in.
+/// Content that opens and closes at its measured height, clipped.
 struct Fold<Content: View>: View {
     let isOpen: Bool
     @ViewBuilder let content: Content
@@ -40,7 +39,8 @@ struct Fold<Content: View>: View {
             .opacity(isOpen ? 1 : 0)
             .allowsHitTesting(isOpen)
             .accessibilityHidden(!isOpen)
-            .animation(NookDesign.Motion.bouncy, value: isOpen)
+            // At once, as folders (owner, 2026-12-14).
+            .transaction(value: isOpen) { $0.animation = nil; $0.disablesAnimations = true }
     }
 }
 
@@ -169,6 +169,7 @@ struct Glyph: View {
         "xmark": "x", "xmark.circle.fill": "x-circle", "slider.horizontal.3": "sliders",
         "chevron.left": "caret-left", "chevron.right": "caret-right",
         "chevron.down": "caret-down", "chevron.up": "caret-up",
+        "bookmark": "bookmark-simple", "bookmark.fill": "bookmark-simple-fill", "folder": "folder", "folder.fill": "folder-fill",
     ]
 
     var body: some View {
