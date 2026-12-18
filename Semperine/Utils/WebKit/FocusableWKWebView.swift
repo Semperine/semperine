@@ -26,7 +26,81 @@ final class FocusableWKWebView: WKWebView, SessionWebView {
         contextMenuBridge = nil
     }
 
+    // MARK: - Three fingers on a link
+
+    /// Fingers on the trackpad right now, and how this touch began: a three-finger tap or click
+    /// on a link opens it in a new tab, as a ⌘-click does (owner, 2026-12-18). Read from the
+    /// trackpad itself, so it works whatever Look Up is set to in Trackpad settings.
+    private var tapStart: (time: TimeInterval, points: [ObjectIdentifier: CGPoint])?
+    private var tapPeak = 0
+    private var tapMoved = false
+    /// Fingers resting on the trackpad, for a click made with three.
+    private var fingersDown = 0
+    private var lastThreeFingerOpen: TimeInterval = 0
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        allowedTouchTypes.insert(.indirect)
+    }
+
+    /// Opens the link under the pointer in a new tab. False when there is none.
+    private func openHoveredLinkInNewTab() -> Bool {
+        guard let session = owningSession, let url = session.hoveredLinkURL else { return false }
+        // One tap can arrive twice, as touches and as Look Up's tap: open the link once.
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastThreeFingerOpen > 0.6 { session.openInNewTab(url) }
+        lastThreeFingerOpen = now
+        return true
+    }
+
+    override func touchesBegan(with event: NSEvent) {
+        super.touchesBegan(with: event)
+        let touching = event.touches(matching: .touching, in: self)
+        fingersDown = touching.count
+        if tapStart == nil { tapStart = (event.timestamp, [:]); tapPeak = 0; tapMoved = false }
+        for touch in touching { tapStart?.points[ObjectIdentifier(touch.identity as AnyObject)] = touch.normalizedPosition }
+        tapPeak = max(tapPeak, touching.count)
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        super.touchesMoved(with: event)
+        guard let start = tapStart else { return }
+        for touch in event.touches(matching: .touching, in: self) {
+            guard let from = start.points[ObjectIdentifier(touch.identity as AnyObject)] else { continue }
+            if hypot(touch.normalizedPosition.x - from.x, touch.normalizedPosition.y - from.y) > 0.03 { tapMoved = true }
+        }
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        super.touchesEnded(with: event)
+        fingersDown = event.touches(matching: .touching, in: self).count
+        guard event.touches(matching: .touching, in: self).isEmpty, let start = tapStart else { return }
+        tapStart = nil
+        // Three fingers, down and up quickly without sliding: a swipe between Spaces or pages moves.
+        guard tapPeak == 3, !tapMoved, event.timestamp - start.time < 0.35 else { return }
+        _ = openHoveredLinkInNewTab()
+    }
+
+    override func touchesCancelled(with event: NSEvent) {
+        super.touchesCancelled(with: event)
+        fingersDown = event.touches(matching: .touching, in: self).count
+        tapStart = nil
+    }
+
+    /// With Look Up set to Tap with Three Fingers, the system sends the tap here: on a link it
+    /// opens the link instead (the touches above then find nothing more to do); elsewhere it
+    /// looks up the word as before.
+    override func quickLook(with event: NSEvent) {
+        if openHoveredLinkInNewTab() { tapStart = nil; return }
+        super.quickLook(with: event)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        // A click with three fingers on the trackpad opens a link in a new tab.
+        if fingersDown == 3, openHoveredLinkInNewTab() {
+            tapStart = nil
+            return
+        }
         // Store Option key state for Peek functionality
         owningSession?.isOptionKeyDown = event.modifierFlags.contains(.option)
 

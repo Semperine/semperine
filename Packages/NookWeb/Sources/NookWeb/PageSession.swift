@@ -232,6 +232,8 @@ public final class PageSession: NSObject, Identifiable {
     /// Option key state for Peek on link click.
     @ObservationIgnored public var isOptionKeyDown: Bool = false
     @ObservationIgnored public var onLinkHover: ((String?) -> Void)? = nil
+    /// The link under the pointer, as the page last reported it: what a three-finger tap opens.
+    @ObservationIgnored public internal(set) var hoveredLinkURL: URL?
     @ObservationIgnored public var onCommandHover: ((String?) -> Void)? = nil
     @ObservationIgnored public var pendingContextMenuPayload: WebContextMenuPayload?
 

@@ -271,6 +271,7 @@ extension PageSession: WKScriptMessageHandler {
         switch message.name {
         case "linkHover":
             let href = message.body as? String
+            hoveredLinkURL = href.flatMap(URL.init(string:))
             self.onLinkHover?(href)
 
         case "commandHover":
