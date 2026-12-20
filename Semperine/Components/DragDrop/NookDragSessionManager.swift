@@ -60,7 +60,32 @@ final class NookDragSessionManager: ObservableObject {
     private var lastHapticPosition: DropPosition?
     private var lastHapticDepth = 0
 
-    @Published var activeZone: DropZoneID?
+    @Published var activeZone: DropZoneID? {
+        didSet { updateCompact() }
+    }
+    /// Whether the lifted tab is drawn as a small chip at the pointer rather than a whole row:
+    /// once it leaves the tab list for the top of the sidebar (where the bookmark button is),
+    /// the page or another window (owner, 2026-12-19: "when you drag a tab, kind of make it
+    /// smaller, and make it able to be dragged into the small bookmarks icon"). Over the rows it
+    /// stays a row, which the drop line needs.
+    @Published private(set) var isCompactDrag = false
+    /// The sidebar's top band (title row and address) in which a lifted tab turns compact.
+    static let compactBand: CGFloat = 96
+
+    private func updateCompact() {
+        var compact = false
+        if isDragging {
+            switch activeZone {
+            case .target: compact = true
+            case .section, .favorites: compact = false
+            case nil:
+                let frame = sidebarScreenFrame
+                let point = cursorScreenLocation
+                compact = frame.width > 0 && (!frame.contains(point) || point.y > frame.maxY - Self.compactBand)
+            }
+        }
+        if compact != isCompactDrag { isCompactDrag = compact }
+    }
     var isOutsideWindow: Bool = false
     var cursorLocation: CGPoint = .zero // window-flipped coords (top-left origin)
     var cursorScreenLocation: NSPoint = .zero // raw screen coords for preview window
@@ -259,6 +284,7 @@ final class NookDragSessionManager: ObservableObject {
             }
             hapticFeedback(.levelChange)
         }
+        updateCompact()
         // Compute state first; the preview must use the current outside/inside state.
         cursorScreenLocationSubject.send(screenPoint)
     }
@@ -405,6 +431,7 @@ final class NookDragSessionManager: ObservableObject {
         draggedIcon = nil
         sourceZone = nil
         activeZone = nil
+        isCompactDrag = false
         isOutsideWindow = false
         dropPosition = nil
         dropDepth = 0

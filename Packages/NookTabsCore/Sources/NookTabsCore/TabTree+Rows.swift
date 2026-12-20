@@ -16,6 +16,7 @@ extension TabTree {
                 }
             }
         }
+        walk(.bookmarks(spaceID: spaceID), depth: 0, section: .bookmarks)
         walk(.pinned(spaceID: spaceID), depth: 0, section: .pinned)
         walk(.tabs(spaceID: spaceID), depth: 0, section: .tabs)
         return rows

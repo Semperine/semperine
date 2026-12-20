@@ -130,12 +130,6 @@ private struct TabListPage: View {
     @Environment(TabsController.self) private var tabs
 
     private var isPrivate: Bool { model.isPrivate }
-    /// The space's bookmarks in place of its tabs (`BookmarksPage`); never in private. Back in
-    /// the header (owner, 2026-12-17: "put bookmarks back in the button so there's less vertical
-    /// clutter"), after a day as a dropdown atop the list.
-    @State private var showsBookmarks = false
-    /// A tab dragged from the list is over the bookmark circle.
-    @State private var bookmarkTargeted = false
     private var privateIsEmpty: Bool {
         model.privateWindow.map { tabs.openOrder(in: $0).isEmpty } ?? true
     }
@@ -161,14 +155,8 @@ private struct TabListPage: View {
                 }
                 .environment(privateWindow)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
-            } else if showsBookmarks {
-                BookmarksPage(window: model.regularWindow, onOpen: close)
-                    .environment(model.regularWindow)
             } else {
-                TabListRows(window: model.regularWindow, onSelect: close, onBookmarks: {
-                    var instant = Transaction(); instant.disablesAnimations = true
-                    withTransaction(instant) { showsBookmarks = true }
-                })
+                TabListRows(window: model.regularWindow, onSelect: close)
                     .environment(model.regularWindow)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
@@ -205,14 +193,16 @@ private struct TabListPage: View {
                 .disabled(!back).opacity(back ? 1 : 0.4)
             SheetCircle(symbol: "chevron.right", label: "Forward") { session?.goForward() }
                 .disabled(!forward).opacity(forward ? 1 : 0.4)
-            SheetCircle(symbol: "arrow.clockwise", label: "Reload") { session?.refresh() }
+            // Reload closes the list so the page shows reloading (owner, 2026-12-18: "it should
+            // push the tabs menu down and show the page"); Back and Forward keep it open.
+            SheetCircle(symbol: "arrow.clockwise", label: "Reload") { session?.refresh(); close() }
                 .disabled(session == nil).opacity(session == nil ? 0.4 : 1)
             Spacer(minLength: 0)
             // Into the private tabs and back out; lit while they are the ones showing. Held,
             // it offers to close them.
             SheetCircle(symbol: "eye.slash.fill", label: isPrivate ? "Leave Private Browsing" : "Private Browsing", isOn: isPrivate) {
                 withTransaction(BrowserModel.instant) {
-                    if model.isPrivate { model.showRegular() } else { showsBookmarks = false; model.showPrivate() }
+                    if model.isPrivate { model.showRegular() } else { model.showPrivate() }
                 }
             }
             .contextMenu {
@@ -222,23 +212,8 @@ private struct TabListPage: View {
                     }
                 }
             }
-            // The bookmarks in place of the tabs, and back, at once; lit while they show.
-            if !isPrivate {
-                SheetCircle(symbol: "bookmark", label: showsBookmarks ? "Show Tabs" : "Bookmarks",
-                            isOn: showsBookmarks || bookmarkTargeted, accentWhenOn: true) {
-                    var instant = Transaction(); instant.disablesAnimations = true
-                    withTransaction(instant) { showsBookmarks.toggle() }
-                }
-                // A tab held and dragged here from the list moves into the bookmarks, as on the
-                // Mac (owner, 2026-12-17: "Yes, add it"); its page ends.
-                .dropDestination(for: String.self) { ids, _ in
-                    let moving = ids.compactMap(UUID.init(uuidString:))
-                    guard !moving.isEmpty else { return false }
-                    tabs.moveToBookmarks(moving, in: model.regularWindow)
-                    Haptics.tap()
-                    return true
-                } isTargeted: { bookmarkTargeted = $0 }
-            }
+            // No bookmark circle: the bookmarks are the list's top rows, as at the top of the
+            // Mac's sidebar (owner, 2026-12-18: "Match the iPhone").
             // A new tab on the side showing, private or not, at the far right.
             SheetCircle(symbol: "plus", label: isPrivate ? "New Private Tab" : "New Tab") {
                 model.startNewTab(private: model.isPrivate)
@@ -301,8 +276,6 @@ private struct TabListPage: View {
 private struct TabListRows: View {
     let window: BrowserWindowState
     let onSelect: () -> Void
-    /// Shows the bookmarks in place of the tabs; nil in private, which has none.
-    var onBookmarks: (() -> Void)? = nil
 
     @Environment(TabsController.self) private var tabs
     /// What the rows draw as current once a row is tapped: the selection from before the tap,
@@ -310,39 +283,96 @@ private struct TabListRows: View {
     @State private var held: HeldTabSelection?
     /// How far the list is pulled down past its top, while a finger is on it.
     @State private var pull: CGFloat = 0
+    /// Whether the bookmarks show in full. Closed by default (owner, 2026-12-19: "The bookmarks
+    /// should stay closed by default"); closed, only the bookmark in front shows.
+    @AppStorage("phone.bookmarksSectionOpen") private var bookmarksOpen = false
+    /// A section mid-fold is drawn as one row whose height closes over its rows, as a folder's
+    /// would (owner, 2026-12-19: "closing it hides things with the height of the folder so its
+    /// natural"); nil when still, else how far open it is drawn, 0 to 1. The List's own removal
+    /// faded the rows over the ones below, and hiding them first emptied the folder before it shut.
+    @State private var bookmarksFold: CGFloat?
+    /// Each row's own height as drawn (a folder's is not a tab's), read from the rows on screen
+    /// and from a fold's rows, so a fold takes exactly the room the real rows do: a guess a few
+    /// points off made the rows below jump as the real rows came back.
+    @State private var rowHeights: [UUID: CGFloat] = [:]
+    @State private var sharedFold: CGFloat?
     /// A pull past its top this far, let go, closes the list as the grabber does (owner,
     /// 2026-12-17: "closeable by scrolling down from the top of the list of tabs").
     private static let closePull: CGFloat = 70
 
     var body: some View {
         if let spaceID = window.spaceID {
-            // Pinned tabs and folders, synced, above a rule; this phone's own tabs below it, as
-            // on the Mac (owner, 2026-12-15: "Yes, on the phone").
-            let all = tabs.rows(space: spaceID).filter { $0.section == .pinned || $0.section == .tabs }
-            // Pinned tabs and the open tabs fill the list; Shared with You and Bookmarks wait below
-            // them, out of the rows that move, reached by scrolling or a swipe up to the full
-            // height (owner, 2026-12-17: "show all of your pinned tabs up top, the tabs that
-            // you're looking at actively, and then… bookmarks and things like that. At the
-            // bottom").
+            // As the Mac's sidebar (owner, 2026-12-18: "Match the iPhone"): the bookmarks under
+            // their name, live rows that open in place and sync; a rule; Shared with You while it
+            // holds links, and a rule; then this phone's tabs. Pinned tabs fold into the
+            // bookmarks at launch; any still pinned show above the tabs until then.
+            let all = tabs.rows(space: spaceID)
+            let allBookmarks = window.isIncognito ? [] : all.filter { $0.section == .bookmarks }
+            // Closed, the bookmarks show only the one in front, if a bookmark is.
+            let current = (held?.id).flatMap { $0 } ?? tabs.selectedItemID(in: window)
+            let bookmarkRows = bookmarksOpen ? allBookmarks : allBookmarks.filter { $0.item.id == current }
             let shared = tabs.sharedFolder(in: spaceID)
             let isShared: (Row) -> Bool = { row in
                 guard let shared else { return false }
                 return row.item.id == shared.id || row.item.parent == .folder(itemID: shared.id)
             }
-            let rows = all.filter { !isShared($0) }
+            let rows = all.filter { !isShared($0) && $0.section != .bookmarks }
             let sharedTabs = all.filter { isShared($0) && !$0.item.isFolder }
+            let hasShared = shared.map { !tabs.children(of: .folder(itemID: $0.id)).isEmpty } ?? false
             ScrollViewReader { proxy in
             List {
                 // No favorites (owner, 2026-12-15: "the favorites are still there… doesn't seem
                 // accurate to what's on the desktop"), as the Mac since 2026-12-13. They stay in
                 // the data and sync, hidden; `FavoritesGrid` stays in the code.
+                if !allBookmarks.isEmpty {
+                    bookmarksTitle(spaceID: spaceID, rows: allBookmarks,
+                                   keep: allBookmarks.firstIndex { $0.item.id == current })
+                    if bookmarksFold == nil {
+                    ForEach(bookmarkRows) { row in
+                        rowView(row, spaceID: spaceID)
+                            .modifier(MeasureRow(id: row.id, heights: $rowHeights))
+                            .padding(.leading, bookmarksOpen ? CGFloat(row.depth) * NookDesign.Spacing.folderIndent : 0)
+                            .listRowInsets(rowInsets)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            // Left to right takes a bookmark down to the tabs, page and all.
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                if row.depth == 0 {
+                                    Button { withAnimation(NookDesign.Motion.quick) { tabs.unpin(row.item.id) } } label: {
+                                        Label("Move to Tabs", systemImage: "arrow.down.to.line").labelStyle(.iconOnly)
+                                    }
+                                    .tint(.gray)
+                                }
+                            }
+                            .moveDisabled(!bookmarksOpen)
+                            // From the right, Close ends the page a bookmark shows and keeps the
+                            // bookmark; Delete Bookmark is in its hold menu.
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if !row.item.isFolder, tabs.session(for: row.item.id) != nil {
+                                    Button {
+                                        tabs.closeAsking(row.item.id)
+                                    } label: {
+                                        Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
+                                    }
+                                    .tint(.gray)
+                                }
+                            }
+                    }
+                    .onMove { source, destination in
+                        move(source, to: destination, rows: bookmarkRows, spaceID: spaceID)
+                    }
+                    }
+                    rule
+                }
+                if let shared, hasShared {
+                    sharedSection(shared, tabs: sharedTabs, spaceID: spaceID)
+                    rule
+                }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     // A rule where pinned ends, since a pinned row and a tab row look alike.
                     let startsSection = index > 0 && rows[index - 1].section != row.section
                     rowView(row, spaceID: spaceID)
                         .padding(.leading, CGFloat(row.depth) * NookDesign.Spacing.folderIndent)
-                        // Carried by the hold-and-drag, so the header's bookmark circle can take it.
-                        .itemProvider { NSItemProvider(object: row.item.id.uuidString as NSString) }
                         .padding(.top, startsSection ? NookDesign.Spacing.md : 0)
                         .overlay(alignment: .top) {
                             if startsSection { Divider() }
@@ -354,9 +384,9 @@ private struct TabListRows: View {
                         .listRowSeparator(.hidden)
                         // Swiped from the right edge, a tab shows a close button of its own,
                         // neutral rather than red: closing a tab is ordinary, not a danger.
-                        // Left to right pins a tab above the line, or unpins one, as the hold
-                        // menu's Pin (owner, 2026-12-17: "Something needs to happen if you swipe
-                        // it from left to right"). Private tabs have no pinned section.
+                        // Left to right bookmarks a tab: it moves up into the bookmarks, page and
+                        // all, as pinning did (owner, 2026-12-17: "Something needs to happen if you
+                        // swipe it from left to right"). Private tabs have no bookmarks.
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             if !window.isIncognito {
                                 if row.section == .pinned {
@@ -365,8 +395,8 @@ private struct TabListRows: View {
                                     }
                                     .tint(.gray)
                                 } else if row.section == .tabs, row.depth == 0 {
-                                    Button { withAnimation(NookDesign.Motion.quick) { tabs.pin(row.item.id, to: .pinned(spaceID: spaceID)) } } label: {
-                                        Label("Pin", systemImage: "pin.fill").labelStyle(.iconOnly)
+                                    Button { withAnimation(NookDesign.Motion.quick) { tabs.pin(row.item.id, to: .bookmarks(spaceID: spaceID)) } } label: {
+                                        Label("Bookmark", systemImage: "bookmark.fill").labelStyle(.iconOnly)
                                     }
                                     .tint(NookDesign.Surface.accent)
                                 }
@@ -388,7 +418,6 @@ private struct TabListRows: View {
                 .onMove { source, destination in
                     move(source, to: destination, rows: rows, spaceID: spaceID)
                 }
-                library(shared: shared, sharedTabs: sharedTabs, spaceID: spaceID, hasRowsAbove: !rows.isEmpty)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -402,7 +431,8 @@ private struct TabListRows: View {
                 pull = now
             }
             // Opens on the tab in front (owner, 2026-12-17: "I couldn't find the tab I'm currently
-            // on"): its folders open and the list scrolls it to the top, the order untouched.
+            // on"). Since 2026-12-19 it is first among the tabs (`showTabList`) and the bookmarks
+            // start closed, so the list opens at its top; only a shared tab needs its folder open.
             .onAppear { revealCurrent(proxy) }
             .onScrollPhaseChange { old, new in
                 // Let go past the mark: the list closes rather than springing back.
@@ -420,18 +450,30 @@ private struct TabListRows: View {
     @ViewBuilder
     private func sharedSection(_ folder: Item, tabs sharedTabs: [Row], spaceID: UUID) -> some View {
         let count = tabs.children(of: .folder(itemID: folder.id)).filter { !$0.isFolder }.count
-        SharedWithYouRow(count: count, isOpen: tabs.isOpen(folder: folder.id)) {
-            withAnimation(NookDesign.Motion.fold) { tabs.toggleFolder(folder.id) }
-        } clear: {
-            tabs.clearShared(in: spaceID)
+        // Mid-fold its rows ride in the header's own row, under it (`foldRows`).
+        VStack(spacing: 0) {
+            SharedWithYouRow(count: count, isOpen: tabs.isOpen(folder: folder.id)) {
+                guard sharedFold == nil else { return }
+                fold(opening: !tabs.isOpen(folder: folder.id), set: { sharedFold = $0 }) { tabs.toggleFolder(folder.id) }
+            } clear: {
+                tabs.clearShared(in: spaceID)
+            }
+            if let open = sharedFold {
+                Color.clear.frame(height: NookDesign.Spacing.rowGap / 2)
+                foldRows(sharedTabs, progress: open, keep: nil, indents: false, spaceID: spaceID)
+            }
         }
-        .listRowInsets(rowInsets)
+        .listRowInsets(sharedFold == nil ? rowInsets : EdgeInsets(
+            top: NookDesign.Spacing.rowGap / 2, leading: NookDesign.Spacing.rowPadding,
+            bottom: 0, trailing: NookDesign.Spacing.rowPadding))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .moveDisabled(true)
         .id(folder.id)
+        if sharedFold == nil {
         ForEach(sharedTabs) { row in
             rowView(row, spaceID: spaceID)
+                .modifier(MeasureRow(id: row.id, heights: $rowHeights))
                 .listRowInsets(rowInsets)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -446,36 +488,119 @@ private struct TabListRows: View {
                     .tint(.gray)
                 }
         }
+        }
     }
 
-    /// Below the tabs, after a rule: Shared with You while it holds a link, then Bookmarks.
-    @ViewBuilder
-    private func library(shared: Item?, sharedTabs: [Row], spaceID: UUID, hasRowsAbove: Bool) -> some View {
-        let hasShared = shared.map { !tabs.children(of: .folder(itemID: $0.id)).isEmpty } ?? false
-        if hasShared || onBookmarks != nil {
-            if hasRowsAbove {
-                Rectangle()
-                    .fill(NookDesign.Surface.hairline)
-                    .frame(height: NookDesign.Size.hairlineWidth)
-                    .frame(maxWidth: .infinity)
-                    .listRowInsets(EdgeInsets(top: NookDesign.Spacing.md, leading: NookDesign.Spacing.rowPadding,
-                                              bottom: NookDesign.Spacing.sm, trailing: NookDesign.Spacing.rowPadding))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .moveDisabled(true)
+    /// The bookmarks' quiet name over their rows, as on the Mac, with a chevron at the right; a
+    /// tap folds them. Held, it makes a folder.
+    private func bookmarksTitle(spaceID: UUID, rows: [Row], keep: Int?) -> some View {
+        VStack(spacing: 0) {
+        Button {
+            guard bookmarksFold == nil else { return }
+            fold(opening: !bookmarksOpen, set: { bookmarksFold = $0 }) { bookmarksOpen.toggle() }
+        } label: {
+            HStack {
+                Text("Bookmarks")
+                    .font(NookDesign.Font.allo(13, weight: .medium))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .rotationEffect(.degrees(90 * (bookmarksFold ?? (bookmarksOpen ? 1 : 0))))
             }
-            if let shared, hasShared {
-                sharedSection(shared, tabs: sharedTabs, spaceID: spaceID)
+            .foregroundStyle(.tertiary)
+            .padding(.leading, NookDesign.Spacing.sm)
+            .padding(.trailing, NookDesign.Spacing.md)
+            .padding(.vertical, NookDesign.Spacing.sm)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(bookmarksOpen ? "Open" : "Closed")
+            .contextMenu {
+                Button("New Folder", systemImage: "folder.badge.plus") {
+                    if let id = tabs.newBookmarkFolder(in: window) {
+                        bookmarksOpen = true
+                        tabs.setFolder(id, open: true)
+                    }
+                }
             }
-            if let onBookmarks {
-                LibraryRow(symbol: "bookmark", title: "Bookmarks",
-                           detail: tabs.children(of: .bookmarks(spaceID: spaceID)).count, action: onBookmarks)
-                    .listRowInsets(rowInsets)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .moveDisabled(true)
+            .accessibilityAddTraits(.isHeader)
+            // Mid-fold the bookmarks ride in this row, under the title (`foldRows`).
+            if let open = bookmarksFold {
+                Color.clear.frame(height: NookDesign.Spacing.xs)
+                foldRows(rows, progress: open, keep: keep, indents: true, spaceID: spaceID)
             }
         }
+            .listRowInsets(EdgeInsets(top: NookDesign.Spacing.xs, leading: NookDesign.Spacing.rowPadding,
+                                      bottom: bookmarksFold == nil ? NookDesign.Spacing.xs : 0,
+                                      trailing: NookDesign.Spacing.rowPadding))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .moveDisabled(true)
+    }
+
+    /// Folds a section as a folder closes: its rows are drawn in its header's row (`foldRows`), drawn as they
+    /// were, whose height then shuts over them while the rows below rise with its edge; settled,
+    /// the real rows are back. Opening runs the same the other way. Each display frame sets the
+    /// height with no animation, so the List lays everything out at that height at once; left
+    /// to animate, the List moved the rows below on its own clock and they trailed the edge.
+    /// `settle` flips the section's open state: first when opening, so the rows exist, last
+    /// when closing.
+    private func fold(opening: Bool, set: @escaping (CGFloat?) -> Void, settle: @escaping () -> Void) {
+        var instant = Transaction(); instant.disablesAnimations = true
+        withTransaction(instant) {
+            set(opening ? 0 : 1)
+            if opening { settle() }
+        }
+        let duration = 0.22
+        FrameTicker.run { elapsed in
+            let t = min(1, elapsed / duration)
+            // Quick to start and soft to land, as `Motion.fold`'s smooth curve.
+            let eased = 1 - pow(1 - t, 3)
+            withTransaction(instant) {
+                if t < 1 {
+                    set(opening ? eased : 1 - eased)
+                } else {
+                    if !opening { settle() }
+                    set(nil)
+                }
+            }
+            return t < 1
+        }
+    }
+
+    /// A folding section's rows, drawn in its header's List row: laid out as the real rows are,
+    /// clipped to a height that runs between all of them and what stays when closed (the row in
+    /// `keep`, which slides up to the top as the rest are covered, or nothing). A List row of
+    /// their own would not shrink below about a row's height, so the close ended in a jump.
+    private func foldRows(_ rows: [Row], progress: CGFloat, keep: Int?, indents: Bool, spaceID: UUID) -> some View {
+        // A row not yet drawn counts as a tab row until its first frame here measures it.
+        let steps = rows.map { (rowHeights[$0.id] ?? NookDesign.Tab.height) + NookDesign.Spacing.rowGap }
+        let full = steps.reduce(0, +)
+        let rest: CGFloat = keep.map { steps[$0] } ?? 0
+        let shift = steps.prefix(keep ?? 0).reduce(0, +)
+        return VStack(spacing: 0) {
+            ForEach(rows) { row in
+                rowView(row, spaceID: spaceID)
+                    .modifier(MeasureRow(id: row.id, heights: $rowHeights))
+                    .padding(.leading, indents ? CGFloat(row.depth) * NookDesign.Spacing.folderIndent : 0)
+                    .padding(.vertical, NookDesign.Spacing.rowGap / 2)
+            }
+        }
+        .modifier(FoldClip(progress: progress, full: full, rest: rest, shift: shift))
+        .allowsHitTesting(false)
+    }
+
+    /// A line between sections, with room either side.
+    private var rule: some View {
+        Rectangle()
+            .fill(NookDesign.Surface.hairline)
+            .frame(height: NookDesign.Size.hairlineWidth)
+            .frame(maxWidth: .infinity)
+            .listRowInsets(EdgeInsets(top: NookDesign.Spacing.md, leading: NookDesign.Spacing.rowPadding,
+                                      bottom: NookDesign.Spacing.md, trailing: NookDesign.Spacing.rowPadding))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .moveDisabled(true)
     }
 
     private var rowInsets: EdgeInsets {
@@ -483,15 +608,19 @@ private struct TabListRows: View {
                    bottom: NookDesign.Spacing.rowGap / 2, trailing: NookDesign.Spacing.rowPadding)
     }
 
-    /// Opens every folder the tab in front sits in, then scrolls it to the list's top. A tab
-    /// near the top already shows; the list cannot scroll past its own end.
+    /// Opens Shared with You when the tab in front is in it. A tab in front is first among the
+    /// tabs and a bookmark shows under the closed Bookmarks, so either is already in sight;
+    /// with the bookmarks open, the list scrolls to the tab.
     private func revealCurrent(_ proxy: ScrollViewProxy) {
         guard let current = tabs.selectedItemID(in: window) else { return }
+        guard tabs.isShared(current) || (bookmarksOpen && tabs.item(current)?.parent == .tabs(spaceID: window.spaceID ?? UUID())) else { return }
         var id = current
         while case .folder(let folder)? = tabs.item(id)?.parent {
             if !tabs.isOpen(folder: folder) { tabs.openFolder(folder) }
             id = folder
         }
+        // With the bookmarks closed everything above is one short label: stay at the top.
+        guard bookmarksOpen else { return }
         // A shared tab shows under Shared with You's row, so the list stays at that row.
         let target = tabs.isShared(current) ? id : current
         // After the opened folders' rows are in the list.
@@ -536,6 +665,58 @@ private struct TabListRows: View {
             tabs.drop(rows[from].item.id, section: section, rows: rows, index: destination, intoFolder: false)
         }
         Haptics.alignment()
+    }
+}
+
+/// Keeps a row's drawn height in `heights` under its id, for `foldRows`.
+private struct MeasureRow: ViewModifier {
+    let id: UUID
+    @Binding var heights: [UUID: CGFloat]
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if height > 0, heights[id] != height { heights[id] = height }
+        }
+    }
+}
+
+/// A folding section's clip at `progress` (0 closed, 1 open): its rows laid out whole, slid up
+/// by `shift` as it closes, and cut to a height between `rest` and all of them.
+private struct FoldClip: ViewModifier {
+    let progress: CGFloat
+    let full: CGFloat
+    let rest: CGFloat
+    let shift: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .frame(height: full, alignment: .top)
+            .offset(y: -shift * (1 - progress))
+            .frame(height: rest + (full - rest) * progress, alignment: .top)
+            .clipped()
+    }
+}
+
+/// Calls `tick` with the time since it started on every display frame until it returns false.
+/// The display link keeps its target, so the ticker lives exactly as long as it runs.
+private final class FrameTicker: NSObject {
+    private let tick: (CFTimeInterval) -> Bool
+    private var start: CFTimeInterval?
+
+    private init(_ tick: @escaping (CFTimeInterval) -> Bool) { self.tick = tick }
+
+    static func run(_ tick: @escaping (CFTimeInterval) -> Bool) {
+        let ticker = FrameTicker(tick)
+        let link = CADisplayLink(target: ticker, selector: #selector(step))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        let now = link.targetTimestamp
+        let start = self.start ?? link.timestamp
+        self.start = start
+        if !tick(now - start) { link.invalidate() }
     }
 }
 
@@ -635,12 +816,7 @@ private struct TabsPage: View {
                 }
                     .disabled(session == nil)
             }
-            if let session {
-                SheetCircle(symbol: "arrow.clockwise", label: "Reload") {
-                    session.refresh()
-                    done()
-                }
-            }
+            // No Reload: the tab list's header has it (owner, 2026-12-18).
             // History, beside Settings (owner, 2026-12-15); private tabs keep none.
             if !model.isPrivate {
                 SheetCircle(symbol: "clock.arrow.circlepath", label: "History") { model.present(.history) }
@@ -657,82 +833,17 @@ private struct TabsPage: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
     }
 
-    /// Translate has choices of its own, so its tile opens a menu: into the reader's language
-    /// on this iPhone, or back to the original. Nothing leaves the phone.
-    private func translateTile(_ session: PageSession) -> some View {
-        Menu {
-            Section("Translated on This iPhone") {
-                if session.isTranslated {
-                    Button("Show Original", systemImage: "arrow.uturn.backward") {
-                        session.showOriginal()
-                        done()
-                    }
-                } else {
-                    Button("Translate to \(PageSession.translationTargetName)", systemImage: "translate") {
-                        session.toggleTranslation()
-                        done()
-                    }
-                }
-            }
-        } label: {
-            ToolTile(symbol: "translate", title: session.isTranslated ? "Translated" : "Translate")
-        }
-        .menuStyle(.button)
-        .buttonStyle(BouncyPress(scale: 0.94))
-        .disabled(!session.canTranslate)
-        .opacity(session.canTranslate ? 1 : 0.4)
-    }
-
-    /// Bookmarks the page in the space's bookmarks, or takes it out; lit while it is there.
-    /// Private pages are never bookmarked.
-    private func bookmarkTile(_ session: PageSession) -> some View {
-        let marked = tabs.bookmark(for: session.url, in: window) != nil
-        return Button {
-            tabs.toggleBookmark(url: session.url, title: session.title, in: window)
-            model.flash(marked ? "Bookmark removed." : "Bookmarked.")
-            done()
-        } label: {
-            ToolTile(symbol: marked ? "bookmark.fill" : "bookmark", title: marked ? "Bookmarked" : "Bookmark", isOn: marked)
-        }
-        .buttonStyle(BouncyPress(scale: 0.94))
-        .disabled(session.isPrivate)
-        .opacity(session.isPrivate ? 0.4 : 1)
-    }
-
-    /// What can be done to the page in front: Find, Share, Translate and Bookmark as a row of tiles,
-    /// then Zoom and the blocker, so the whole sheet fits without a scroll; Reload is a
-    /// circle in the header.
+    /// What can be done to the page in front, kept to the minimum (owner, 2026-12-18: "Find,
+    /// share, and translate can be tab style settings under zoom"): one card of Zoom, then
+    /// Find, Share and Translate as rows. Reload is the tab list's; Bookmark, Protections Here,
+    /// Lockdown Here and Forget This Site left it the same day.
     private func pageTools(_ session: PageSession) -> some View {
-        VStack(spacing: NookDesign.Spacing.md) {
-            HStack(spacing: NookDesign.Spacing.md) {
-                Button {
-                    model.isFinding = true
-                    done()
-                } label: {
-                    ToolTile(symbol: "magnifyingglass", title: "Find")
-                }
-                .buttonStyle(BouncyPress(scale: 0.94))
-                Button {
-                    done()
-                    // Once the Menu has gone, so the share sheet rises over the page.
-                    Task {
-                        try? await Task.sleep(for: .seconds(0.25))
-                        model.sharePage(session)
-                    }
-                } label: {
-                    ToolTile(symbol: "square.and.arrow.up", title: "Share")
-                }
-                .buttonStyle(BouncyPress(scale: 0.94))
-                translateTile(session)
-                bookmarkTile(session)
-            }
-            PageTools(session: session) { done() }
-        }
+        PageTools(session: session) { done() }
     }
 
 }
 
-/// The rest of what can be done to the page in front, unfolded under the tools.
+/// The page's card: Zoom, then Find, Share and Translate.
 private struct PageTools: View {
     let session: PageSession
     let onDone: () -> Void
@@ -740,65 +851,63 @@ private struct PageTools: View {
     @EnvironmentObject private var model: BrowserModel
 
     @State private var zoom: Double = 1
-    @State private var blocksHere = true
-    @State private var lockedDown = false
-    @State private var forgetting = false
 
     private var host: String? { session.url.host() }
 
     var body: some View {
         SheetCard {
             zoomRow
-            // One switch for every protection on this site: the blocker, fingerprinting
-            // protection and link filtering (`PageSession.protectionsTurnedOff`). Private tabs
-            // always protect, and their hosts are never written to the allowlist.
-            if let host, !session.isPrivate {
-                SheetRule()
-                // A SheetRow, so its glyph and title line up with Zoom and Forget This Site.
-                SheetRow(symbol: "shield.lefthalf.filled", title: "Protections Here") {
-                    Toggle("Protections Here", isOn: $blocksHere)
-                        .labelsHidden()
-                        .toggleStyle(NookSwitchToggleStyle(tint: NookDesign.Surface.accent))
-                }
-                .onChange(of: blocksHere) { _, blocks in
-                    guard blocks == model.blocker.isDomainAllowed(host) else { return }
-                    model.blocker.allowDomain(host, allowed: !blocks)
-                }
-                SheetRule()
-                // Apple's Lockdown rules for this site only (`PageSession.applyProtection`): for
-                // a site worth hardening, such as a bank or webmail, at some cost to how it looks.
-                SheetRow(symbol: "lock.fill", title: "Lockdown Here") {
-                    Toggle("Lockdown Here", isOn: $lockedDown)
-                        .labelsHidden()
-                        .toggleStyle(NookSwitchToggleStyle(tint: NookDesign.Surface.accent))
-                }
-                .onChange(of: lockedDown) { _, on in
-                    guard on != model.settings.lockdown(for: host) else { return }
-                    model.settings.setLockdown(on, for: host)
-                    // The mode is chosen per navigation, so it takes hold on the next load.
-                    session.refresh()
-                }
-                SheetRule()
-                row("flame", "Forget This Site") { forgetting = true }
-                    .confirmationDialog(
-                        "Forget \(Self.siteName(host))?", isPresented: $forgetting, titleVisibility: .visible
-                    ) {
-                        Button("Forget This Site", role: .destructive) { forget(host) }
-                    } message: {
-                        Text("Its cookies, storage and history go, so you are signed out there, and this tab closes.")
-                    }
+            SheetRule()
+            row("magnifyingglass", "Find") {
+                model.isFinding = true
+                onDone()
             }
+            SheetRule()
+            row("square.and.arrow.up", "Share") {
+                onDone()
+                // Once the sheet has gone, so the share sheet rises over the page.
+                Task {
+                    try? await Task.sleep(for: .seconds(0.25))
+                    model.sharePage(session)
+                }
+            }
+            SheetRule()
+            translateRow
         }
-        .onAppear {
-            zoom = PageZoom.level(for: host)
-            blocksHere = !model.blocker.isDomainAllowed(host)
-            lockedDown = model.settings.lockdown(for: host)
+        .onAppear { zoom = PageZoom.level(for: host) }
+    }
+
+    /// Translate has choices of its own, so its row opens a menu: into the reader's language
+    /// on this iPhone, or back to the original. Nothing leaves the phone.
+    private var translateRow: some View {
+        Menu {
+            Section("Translated on This iPhone") {
+                if session.isTranslated {
+                    Button("Show Original", systemImage: "arrow.uturn.backward") {
+                        session.showOriginal()
+                        onDone()
+                    }
+                } else {
+                    Button("Translate to \(PageSession.translationTargetName)", systemImage: "translate") {
+                        session.toggleTranslation()
+                        onDone()
+                    }
+                }
+            }
+        } label: {
+            SheetRow(symbol: "translate", title: session.isTranslated ? "Show Original" : "Translate")
         }
+        .menuStyle(.button)
+        .buttonStyle(BouncyPress(scale: 0.97))
+        .disabled(!session.canTranslate)
+        .opacity(session.canTranslate ? 1 : 0.4)
     }
 
     private var zoomRow: some View {
         HStack(spacing: NookDesign.Spacing.lg) {
-            glyph("plus.magnifyingglass")
+            Glyph("plus.magnifyingglass", size: 21)
+                .foregroundStyle(.secondary)
+                .frame(width: 28)
             Text("Zoom")
                 .font(NookDesign.Font.title)
                 .lineLimit(1)
@@ -817,25 +926,8 @@ private struct PageTools: View {
             .accessibilityLabel("Reset Zoom")
             SheetCircle(symbol: "plus", label: "Zoom In") { setZoom(zoom + 0.1) }
         }
-        .padding(.horizontal, 20)
-        .frame(height: 64)
-    }
-
-    /// After DuckDuckGo's Fire Button, for one site: its data in every space and its history
-    /// (`TabsController.forgetSite`), then the tab, whose page still holds the site in memory.
-    private func forget(_ host: String) {
-        let tabs = model.tabs, itemID = session.itemID, name = Self.siteName(host)
-        onDone()
-        Task {
-            await tabs.forgetSite(host)
-            tabs.close(itemID)
-            model.flash("Forgot \(name).")
-        }
-    }
-
-    /// The host as people say it, without "www.".
-    private static func siteName(_ host: String) -> String {
-        host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        .padding(.horizontal, SheetRow<EmptyView>.inset)
+        .frame(height: SheetRow<EmptyView>.height)
     }
 
     private func setZoom(_ value: Double) {
@@ -846,47 +938,11 @@ private struct PageTools: View {
         PageZoom.apply(level, to: session.webView)
     }
 
-    private func row(_ symbol: String, _ title: String, checked: Bool = false, action: @escaping () -> Void) -> some View {
+    private func row(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            SheetRow(symbol: symbol, title: title) {
-                if checked {
-                    Glyph("checkmark", size: NookDesign.Size.rowGlyph)
-                        .foregroundStyle(NookDesign.Surface.accent)
-                }
-            }
+            SheetRow(symbol: symbol, title: title)
         }
         .buttonStyle(BouncyPress(scale: 0.97))
-    }
-
-    private func glyph(_ symbol: String) -> some View {
-        Glyph(symbol, size: 21)
-            .foregroundStyle(.secondary)
-            .frame(width: 28)
-    }
-}
-
-/// One of the page's quick tools: a chunky tile, glyph over a short name, a quarter of the row.
-private struct ToolTile: View {
-    let symbol: String
-    let title: String
-    /// Lit in the accent while what it does is in effect, as a bookmarked page's Bookmark tile.
-    var isOn = false
-
-    var body: some View {
-        VStack(spacing: NookDesign.Spacing.sm) {
-            Glyph(symbol, size: 21)
-                .foregroundStyle(isOn ? AnyShapeStyle(NookDesign.Surface.accent) : AnyShapeStyle(.secondary))
-                .frame(height: 28)
-            Text(title)
-                .font(NookDesign.Font.caption)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 84)
-        .background(NookDesign.Surface.raised, in: NookDesign.Radius.shape(SheetCardMetrics.radius - 8))
-        .contentShape(NookDesign.Radius.shape(SheetCardMetrics.radius - 8))
     }
 }
 

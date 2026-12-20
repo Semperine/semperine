@@ -99,7 +99,7 @@ struct KeyboardShortcutsSheet: View {
         case .newTab: "New Tab"
         case .closeTab: "Close"
         case .closeBrowser: "Quit"
-        case .togglePinTab: "Pin"
+        case .togglePinTab: "Bookmark"
         case .undoCloseTab: "Reopen"
         case .focusAddressBar: "Address"
         case .findInPage: "Find"
@@ -139,7 +139,7 @@ struct KeyboardShortcutsSheet: View {
         }
         var tabs = rows([
             (.newTab, nil), (.closeTab, nil), (.undoCloseTab, "Reopen Closed Tab"),
-            (.closeOtherTabs, nil), (.togglePinTab, "Pin or Unpin Tab"), (.nextTab, nil), (.previousTab, nil),
+            (.closeOtherTabs, nil), (.togglePinTab, "Bookmark Tab"), (.nextTab, nil), (.previousTab, nil),
         ])
         if let first = keys(for: .goToTab1), let last = keys(for: .goToTab8) {
             tabs.append(LegendRow(title: "Go to Tab 1 to 8", keys: "\(first)–\(last.last.map(String.init) ?? "")"))

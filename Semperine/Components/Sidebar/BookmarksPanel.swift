@@ -645,14 +645,19 @@ struct SidebarBookmarksButton: View {
             let targeted = dragSession.isDragging && dragSession.activeZone == zone
             NookDropZoneHostView(zoneID: zone, manager: dragSession,
                                  onDrop: { BookmarksDrop.land($0, tabs: tabs, window: windowState) }) {
-                let button = Button("Bookmarks", systemImage: windowState.isBookmarksVisible || targeted ? "bookmark.fill" : "bookmark") {
+                // Lit in the accent while the page in front is one of the bookmarks (owner,
+                // 2026-12-19: "when you have a tab open that's a bookmark… the bookmark icon is
+                // highlighted").
+                let current = tabs.selectedItemID(in: windowState).flatMap { tabs.item($0) }.flatMap { tabs.currentURL(for: $0) }
+                let marked = tabs.isBookmarked(current, in: windowState)
+                let button = Button("Bookmarks", systemImage: windowState.isBookmarksVisible || targeted || marked ? "bookmark.fill" : "bookmark") {
                     // The mouse-down outside the panel already closed it; this click should not reopen it.
                     if let closed = BookmarksOverlay.closedByClick, Date().timeIntervalSince(closed) < 0.6 { return }
                     windowState.isBookmarksVisible.toggle()
                 }
                 .nookSidebarIconButtons()
                 .help("Bookmarks (⌘B)")
-                if targeted { button.foregroundStyle(NookDesign.Surface.accent) } else { button }
+                if targeted || marked { button.foregroundStyle(NookDesign.Surface.accent) } else { button }
             }
         }
     }

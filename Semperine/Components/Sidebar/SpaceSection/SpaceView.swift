@@ -57,8 +57,9 @@ struct SpaceView: View {
         let regular = rows.filter { row in
             row.section == .tabs && row.item.id != shared && !(shared.map { row.item.parent == .folder(itemID: $0) } ?? false)
         }
+        // Pinned tabs fold into the bookmarks at launch; one pinned on the phone shows here
+        // until then.
         let pinned = rows.filter { $0.section == .pinned }
-        let showsPinned = !pinned.isEmpty || dragSession.isDragging
 
         ScrollView(.vertical) {
             // Above the line, the pinned tabs and folders, synced to every device; below it,
@@ -66,14 +67,18 @@ struct SpaceView: View {
             // are synced like before, and the bottom one below the line are per device"). An
             // empty top shows a drop slot only while a tab is dragged. No Clear on the line:
             // the sidebar's menu has Close Other Tabs.
+            //
+            // Bookmarks are behind the top row's button, not here (owner, 2026-12-19: "the
+            // bookmarks on desktop are still not in the small icon"); a tab on a bookmarked page
+            // carries a blue mark instead. Then Shared with You while it holds links, with a line
+            // under it, then this Mac's tabs.
             VStack(spacing: NookDesign.Spacing.sectionGap) {
-                if showsPinned {
+                if !pinned.isEmpty {
                     sectionList(.pinned(spaceID: spaceID), rows: pinned, showsTail: false)
-                    Rectangle()
-                        .fill(NookDesign.Surface.hairline)
-                        .frame(height: NookDesign.Size.hairlineWidth)
-                        .padding(.horizontal, NookDesign.Spacing.rowPadding)
-                        .accessibilityHidden(true)
+                    sectionRule
+                }
+                if !windowState.isIncognito {
+                    SharedWithYouSection(spaceID: spaceID)
                 }
                 sectionList(.tabs(spaceID: spaceID), rows: regular, showsTail: true)
             }
@@ -106,6 +111,15 @@ struct SpaceView: View {
     }
 
     // MARK: - Sections
+
+    private var sectionRule: some View {
+        Rectangle()
+            .fill(NookDesign.Surface.hairline)
+            .frame(height: NookDesign.Size.hairlineWidth)
+            .padding(.horizontal, NookDesign.Spacing.rowPadding)
+            .padding(.vertical, NookDesign.Spacing.xs)
+            .accessibilityHidden(true)
+    }
 
     private func sectionList(_ section: Parent, rows: [Row], showsTail: Bool) -> some View {
         let zone = DropZoneID.section(section)
@@ -158,7 +172,7 @@ struct SpaceView: View {
                     Color.clear.frame(height: NookDesign.Tab.stride)
                 }
 
-                if rows.isEmpty, !showsTail {
+                if rows.isEmpty, !showsTail, dragSession.isDragging {
                     emptySectionSlot(isActive: dragSession.activeZone == zone)
                 }
 

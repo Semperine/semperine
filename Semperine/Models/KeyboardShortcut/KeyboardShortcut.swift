@@ -195,7 +195,7 @@ enum ShortcutAction: String, CaseIterable, Hashable, Codable {
         case .installExtension: return "Install Extension"
         case .customizeSpaceGradient: return "Sidebar Color"
         case .organizeTabs: return "Organize Tabs"
-        case .togglePinTab: return "Pin/Unpin Tab"
+        case .togglePinTab: return "Add to or Remove from Bookmarks"
         case .stopLoading: return "Stop Loading"
         case .findNext: return "Find Next"
         case .findPrevious: return "Find Previous"

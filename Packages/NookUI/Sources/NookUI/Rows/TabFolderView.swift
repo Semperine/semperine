@@ -78,6 +78,12 @@ public struct TabFolderView: View {
                     Image(systemName: liveSymbol)
                         .font(.system(size: NookDesign.Size.spaceIcon, weight: .medium))
                         .foregroundStyle(.secondary)
+                } else if let tint = FolderTint(item) {
+                    // A bookmark folder in its colour (`Item.tint`), as the Mac's sidebar shows
+                    // the bookmarks now.
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: NookDesign.Size.spaceIcon, weight: .medium))
+                        .foregroundStyle(tint.color)
                 }
 
                 if isRenaming {

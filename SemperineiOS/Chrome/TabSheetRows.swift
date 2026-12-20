@@ -33,8 +33,9 @@ struct TabSheetRows: View {
     @State private var dropTarget: UUID?
 
     var body: some View {
-        // Pinned above a rule, then this device's tabs, as the list.
-        let rows = tabs.rows(space: spaceID).filter { $0.section == .pinned || $0.section == .tabs }
+        // The bookmarks above a rule, then this device's tabs, as the list and the Mac's sidebar
+        // (owner, 2026-12-18).
+        let rows = tabs.rows(space: spaceID).filter { $0.section != .bookmarks || !window.isIncognito }
         if isLazy {
             LazyVStack(spacing: NookDesign.Spacing.rowGap) { content(rows) }
         } else {

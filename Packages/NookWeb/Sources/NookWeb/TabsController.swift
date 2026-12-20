@@ -153,6 +153,7 @@ public final class TabsController {
         }
         flattenTrails()
         foldFoldersIntoBookmarks()
+        foldPinnedIntoBookmarks()
         NotificationCenter.default.addObserver(forName: appDidBecomeActive, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.archiveIdleTabs()
@@ -447,7 +448,13 @@ public final class TabsController {
     public func displayOrder(inSpace spaceID: UUID) -> [UUID] {
         guard let owner = owner(ofSpace: spaceID) else { return [] }
         let favorites = tree(owner).favorites(of: spaceID).map(\.id)
-        return favorites + rows(space: spaceID).filter { !$0.item.isFolder }.map(\.item.id)
+        // The Mac's bookmarks are behind a button, not in the sidebar, so they are no tabs.
+        #if os(macOS)
+        let shown = rows(space: spaceID).filter { !$0.item.isFolder && $0.section != .bookmarks }
+        #else
+        let shown = rows(space: spaceID).filter { !$0.item.isFolder }
+        #endif
+        return favorites + shown.map(\.item.id)
     }
 
     public func isVisibleInAnyWindow(_ itemID: UUID) -> Bool {

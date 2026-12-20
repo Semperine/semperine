@@ -240,6 +240,13 @@ extension TabsController {
             toggleFolder(itemID)
             return
         }
+        #if os(macOS)
+        // A bookmark has no row on the Mac; selecting one opens it as a tab.
+        if case .bookmarks = source.section(of: itemID) {
+            openBookmark(itemID, in: window)
+            return
+        }
+        #endif
         window.multiSelection.clear()
         // An agent tab never pulls a window into the Agent space; the person opens it to watch.
         if isInAgentSpace(itemID) {

@@ -244,7 +244,21 @@ final class BrowserModel: ObservableObject {
     func showTabList() {
         isFinding = false
         if showsSwitcher { hideSwitcher() }
+        raiseCurrentTab()
         sheet = .list
+    }
+
+    /// The tab in front goes first among the tabs as the list opens, so it is always in the
+    /// same place (owner, 2026-12-19: "when you are on the active tab, it becomes the highest
+    /// one on the list"). Bookmarks and shared tabs keep their places; this phone's tab order
+    /// never syncs. Done before the list shows, with no animation, so nothing moves in sight.
+    private func raiseCurrentTab() {
+        guard let spaceID = window.spaceID,
+              let current = tabs.selectedItemID(in: window),
+              tabs.item(current)?.parent == .tabs(spaceID: spaceID),
+              tabs.children(of: .tabs(spaceID: spaceID)).first?.id != current else { return }
+        var instant = Transaction(); instant.disablesAnimations = true
+        withTransaction(instant) { tabs.move(current, to: .tabs(spaceID: spaceID), after: nil) }
     }
 
     // MARK: - From outside the app

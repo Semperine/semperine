@@ -143,13 +143,16 @@ public enum Scope: Hashable, Sendable {
     case device
 }
 
-/// The two sidebar sections of a space.
+/// The sidebar sections of a space. The Mac's sidebar shows the bookmarks at the top, live
+/// as pinned tabs were (owner, 2026-12-18); the phone's list reads pinned and tabs only.
 public enum SidebarSection: String, Codable, Hashable, Sendable {
+    case bookmarks
     case pinned
     case tabs
 
     public func parent(in spaceID: UUID) -> Parent {
         switch self {
+        case .bookmarks: return .bookmarks(spaceID: spaceID)
         case .pinned: return .pinned(spaceID: spaceID)
         case .tabs: return .tabs(spaceID: spaceID)
         }

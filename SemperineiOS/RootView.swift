@@ -570,6 +570,10 @@ struct WebViewContainer: UIViewControllerRepresentable {
             observed?.removeGestureRecognizer(doubleTap)
             observed?.removeGestureRecognizer(twoFingers)
             observed = scroll
+            wasAtEnd = false
+            endWatch = scroll.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
+                MainActor.assumeIsolated { self?.checkEnd(of: scroll) }
+            }
             scroll.bounces = true
             scroll.alwaysBounceVertical = true
             // A pinch past fully zoomed out opens the tab view; the page must not shrink first.
@@ -624,6 +628,27 @@ struct WebViewContainer: UIViewControllerRepresentable {
             onPinchIn?()
         }
 
+        /// The end of the page brings the bar back, as Safari does. The page keeps the bar's
+        /// room below its last line whether the bar is up or away, so with it away a page read to
+        /// its end stopped over a band of blank page (owner, 2026-12-20, on his own site).
+        /// Watched on the offset, since a flick reaches the end after the finger has left.
+        private var endWatch: NSKeyValueObservation?
+        private var wasAtEnd = false
+
+        private static func isAtEnd(_ scroll: UIScrollView) -> Bool {
+            let room = scroll.bounds.height - scroll.adjustedContentInset.top - scroll.adjustedContentInset.bottom
+            guard scroll.contentSize.height > room + 1 else { return false }
+            return scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
+                >= scroll.contentSize.height - 2
+        }
+
+        private func checkEnd(of scroll: UIScrollView) {
+            let atEnd = Self.isAtEnd(scroll)
+            guard atEnd != wasAtEnd else { return }
+            wasAtEnd = atEnd
+            if atEnd { onScrollDirection?(false) }
+        }
+
         @objc private func panned(_ gesture: UIPanGestureRecognizer) {
             guard let scroll = observed else { return }
             if gesture.state == .began, let web = scroll.superview as? WKWebView {
@@ -632,7 +657,7 @@ struct WebViewContainer: UIViewControllerRepresentable {
             trackPull(gesture, in: scroll)
             // The very top of a page always shows the whole bar; there is nothing to
             // reclaim and the page has not been read into yet.
-            if scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 4 {
+            if scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 4 || Self.isAtEnd(scroll) {
                 onScrollDirection?(false)
                 return
             }

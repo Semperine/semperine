@@ -98,6 +98,12 @@ private struct NookDragPreviewContent: View {
         GeometryReader { geometry in
             let inset = NookDesign.Tab.previewPadding
             let size = CGSize(width: max(1, geometry.size.width - inset * 2), height: max(1, geometry.size.height - inset * 2))
+            // Compact, the row closes in to a square chip under the pointer, small enough to drop
+            // on the bookmark button.
+            let compact = manager.isCompactDrag && !isTile
+            let chip = min(size.height, size.width)
+            let grab = manager.sourceRowFrame.width > 0 ? manager.grabOffset.x / manager.sourceRowFrame.width : 0.5
+            let chipX = min(max(size.width * grab - chip / 2, 0), size.width - chip)
             ZStack {
                 // Keep the space's colored material under the same selected-tab surface.
                 SpaceChromeBackground(theme: manager.draggedTheme, accent: manager.draggedAccent, isActive: true, blursBehind: false)
@@ -112,7 +118,7 @@ private struct NookDragPreviewContent: View {
                             .frame(width: NookDesign.Size.favicon, height: NookDesign.Size.favicon)
                             .foregroundStyle(.secondary)
                     }
-                    if !isTile {
+                    if !isTile && !compact {
                         Text(manager.draggedItem?.title ?? "")
                             .font(NookDesign.Tab.font)
                             .lineLimit(1)
@@ -127,11 +133,14 @@ private struct NookDragPreviewContent: View {
                         }
                     }
                 }
-                .padding(.horizontal, NookDesign.Spacing.rowPadding)
-                            }
-            .frame(width: size.width, height: size.height)
+                .padding(.horizontal, compact ? 0 : NookDesign.Spacing.rowPadding)
+            }
+            .frame(width: compact ? chip : size.width, height: size.height)
             .clipShape(NookDesign.Radius.shape(isTile ? NookDesign.Radius.lg : NookDesign.Tab.radius))
             .shadow(color: .black.opacity(NookDesign.Tab.liftShadowOpacity), radius: NookDesign.Tab.liftShadowRadius, y: NookDesign.Tab.liftShadowY)
+            .offset(x: compact ? chipX : 0)
+            .frame(width: size.width, height: size.height, alignment: .leading)
+            .animation(NookDesign.Motion.quick, value: compact)
             .padding(inset)
         }
         .environment(\.colorScheme, manager.draggedColorScheme)

@@ -772,9 +772,7 @@ struct CommandPaletteView: View {
                 // the correct URL so the webview loads it directly without a race.
                 let template = browserManager.nookSettings?.resolvedSearchEngineTemplate ?? SearchProvider.google.queryTemplate
                 let resolved = normalizeURL(suggestion.text, queryTemplate: template)
-                if let url = URL(string: resolved) {
-                    browserManager.tabs.open(url: url, in: windowState, placement: .newTab)
-                }
+                if let url = URL(string: resolved) { openInNewTab(url) }
             }
         }
 
@@ -787,7 +785,25 @@ struct CommandPaletteView: View {
     /// Loads `url` in the selected page when the palette was opened to navigate it, else in a new tab.
     private func open(_ url: URL) {
         let navigateCurrent = commandPalette.shouldNavigateCurrentTab && windowState.selectedItemID != nil
-        browserManager.tabs.open(url: url, in: windowState, placement: navigateCurrent ? .replaceCurrent : .newTab)
+        if navigateCurrent {
+            browserManager.tabs.open(url: url, in: windowState, placement: .replaceCurrent)
+        } else {
+            openInNewTab(url)
+        }
+    }
+
+    /// A new tab, unless the page is one of the bookmarks: then its row at the sidebar's top,
+    /// so the page is where it is kept and not a second copy among the tabs (owner, 2026-12-18:
+    /// "I went to a site and I didn't know it was in my bookmarks and I could not find where
+    /// the tab was").
+    private func openInNewTab(_ url: URL) {
+        let tabs = browserManager.tabs
+        guard !windowState.isIncognito, let mark = tabs.bookmark(for: url, in: windowState) else {
+            tabs.open(url: url, in: windowState, placement: .newTab)
+            return
+        }
+        // The tab already on it, or a new one.
+        tabs.openBookmark(mark.id, in: windowState)
     }
 
     /// Makes the inline completion the field's text. False when none is showing.

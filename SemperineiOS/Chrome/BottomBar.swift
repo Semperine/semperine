@@ -447,7 +447,7 @@ struct BottomBar: View {
         insertion: .opacity.animation(.easeOut(duration: 0.12).delay(0.04)),
         removal: .opacity.animation(.easeOut(duration: 0.06)))
     private static let afterMenu = AnyTransition.asymmetric(
-        insertion: .opacity.animation(.easeOut(duration: 0.1).delay(0.17)),
+        insertion: .opacity.animation(.easeOut(duration: 0.1).delay(0.14)),
         removal: .opacity.animation(.easeOut(duration: 0.06)))
     private static let menuSwap = AnyTransition.asymmetric(
         insertion: .opacity.animation(.easeOut(duration: 0.1)),

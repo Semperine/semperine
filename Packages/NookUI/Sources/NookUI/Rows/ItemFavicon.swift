@@ -61,8 +61,15 @@ public struct ItemFavicon: View {
             }
     }
 
+    private var memoryImage: Image? {
+        guard let url = item.url, let host = FaviconCache.key(for: url) else { return nil }
+        return FaviconCache.shared.swiftUIImage(for: host)
+    }
+
     @ViewBuilder private var icon: some View {
-        if let image = session?.favicon ?? cached {
+        // The memory cache is read at once too, so a row drawn afresh (a folding section's
+        // rows) shows its icon from the first frame rather than a globe until the task runs.
+        if let image = session?.favicon ?? cached ?? memoryImage {
             image.resizable().scaledToFit()
         } else {
             #if os(iOS)

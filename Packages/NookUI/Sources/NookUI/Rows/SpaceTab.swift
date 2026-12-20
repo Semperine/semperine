@@ -165,6 +165,18 @@ public struct SpaceTab: View {
                         .textSelection(.disabled)
                         .opacity(isUnloaded ? NookDesign.Surface.unloadedOpacity : 1)
                 }
+                #if os(macOS)
+                // A tab on a bookmarked page carries a filled bookmark in the accent at its right
+                // end (owner, 2026-12-19: "the tab that appears in the regular tabs list has like
+                // a bookmark icon that's like a filled in blue"); the close button takes the spot
+                // while the pointer is on it.
+                if isMarkedBookmark, !showsClose, !isRenaming {
+                    Image(systemName: "bookmark.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(NookDesign.Surface.accent)
+                        .accessibilityLabel("Bookmarked")
+                }
+                #endif
             }
             .overlay(alignment: .trailing) {
                 if closeZoneActive {
@@ -237,6 +249,11 @@ public struct SpaceTab: View {
             }
         }
         .buttonStyle(NookTabButtonStyle(onPress: selectOnPress))
+        #if os(macOS)
+        // Two fingers from left to right bookmark the tab, or take it out, as on the phone.
+        .modifier(BookmarkSwipe(isHovering: isHovering, isEnabled: canSwipeToBookmark,
+                                isBookmarked: isMarkedBookmark, onCommit: toggleBookmarkFromSwipe))
+        #endif
         .padding(.vertical, NookDesign.Tab.verticalInset)
         .onHoverTracking { hovering in
             // Instant both ways (owner, 2026-12-14: no waiting to see things).
@@ -291,6 +308,25 @@ public struct SpaceTab: View {
         return false
         #endif
     }
+
+    #if os(macOS)
+    /// A tab among the tabs with a page, in a regular window, not being renamed.
+    private var canSwipeToBookmark: Bool {
+        guard !windowState.isIncognito, !isRenaming, case .tabs = tabs.section(of: item.id) else { return false }
+        return tabs.currentURL(for: item) != nil
+    }
+
+    private func toggleBookmarkFromSwipe() {
+        guard let url = tabs.currentURL(for: item) else { return }
+        tabs.toggleBookmark(url: url, title: tabs.title(for: item), in: windowState)
+    }
+
+    /// Whether this tab's page is one of the bookmarks; only tabs among the tabs are marked.
+    private var isMarkedBookmark: Bool {
+        guard !windowState.isIncognito, case .tabs = tabs.section(of: item.id) else { return false }
+        return tabs.isBookmarked(tabs.currentURL(for: item), in: windowState)
+    }
+    #endif
 
     private var isCurrentTab: Bool {
         tabs.selectedItemID(in: windowState) == item.id

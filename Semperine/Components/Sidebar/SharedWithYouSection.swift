@@ -43,6 +43,14 @@ struct SharedWithYouSection: View {
                     .scrollIndicators(.never)
                     .frame(height: CGFloat(min(items.count, Self.visibleRows)) * NookDesign.Tab.stride)
                 }
+                // A line under it with room either side, so it is plain where the shared links
+                // stop and the tabs start (owner, 2026-12-18: "I can't really even tell").
+                Rectangle()
+                    .fill(NookDesign.Surface.hairline)
+                    .frame(height: NookDesign.Size.hairlineWidth)
+                    .padding(.horizontal, NookDesign.Spacing.rowPadding)
+                    .padding(.vertical, NookDesign.Spacing.md)
+                    .accessibilityHidden(true)
             }
         }
     }

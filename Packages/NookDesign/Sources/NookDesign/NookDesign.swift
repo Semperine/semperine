@@ -289,7 +289,9 @@ public enum NookDesign {
         /// 2026-12-14 until then). The rows below slide, the folder's own rows fade.
         public static let fold = Animation.smooth(duration: 0.2)
         /// The phone's chrome: quick, with a little overshoot. Bars, folds, tiles, the page stepping back.
-        public static let bouncy = Animation.spring(response: 0.32, dampingFraction: 0.86)
+        /// A touch quicker and calmer since 2026-12-19 (owner: the tab list's opening "a tiny bit
+        /// faster but keep it super smooth, feels a little jittery"; was response 0.32, damping 0.86).
+        public static let bouncy = Animation.spring(response: 0.28, dampingFraction: 0.92)
         public static let press = Animation.spring(response: 0.22, dampingFraction: 0.78)   // a control under the finger
         public static let pulseDuration: TimeInterval = 0.5              // one fade of `nookPulse`, down or back up
         public static let pulse = Animation.easeInOut(duration: pulseDuration).repeatForever(autoreverses: true)

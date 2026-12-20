@@ -248,17 +248,7 @@ struct SpacesSideBarView: View {
             // You stays at the top, above the tabs' scroll, while links from other apps are open
             // (owner, 2026-12-17: at the foot "I keep wondering where a link is"); it goes when
             // the last one closes. Bookmarks are the top row's button. None in a private window.
-            if !windowState.isIncognito {
-                SharedWithYouSection(spaceID: space.id)
-                    .padding(.horizontal, NookDesign.Spacing.sidebarInset)
-                    .environmentObject(browserManager)
-                    .environment(tabs)
-                    .environment(\.tabActions, browserManager)
-                    .environment(windowState)
-                    .environment(windowRegistry)
-                    .environment(commandPalette)
-                    .environment(\.nookSettings, nookSettings)
-            }
+            // Shared with You sits in the space's list now, under the bookmarks (`SpaceView`).
             SpaceView(
                 spaceID: space.id,
                 isActive: windowState.spaceID == space.id,
@@ -318,7 +308,8 @@ struct SpacesSideBarView: View {
         .frame(minHeight: NookDesign.SidebarChrome.button)
     }
 
-    /// Bookmarks beside New Tab (owner, 2026-12-17); none in a private window.
+    /// Bookmarks beside New Tab (owner, 2026-12-19: "in the small icon"); none in a private
+    /// window. Lit while the page in front is a bookmark.
     private var bookmarksButton: some View {
         SidebarBookmarksButton()
             .environment(windowState)

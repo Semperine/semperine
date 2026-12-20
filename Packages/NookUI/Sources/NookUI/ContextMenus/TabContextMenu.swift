@@ -62,21 +62,26 @@ public struct TabContextMenu: View {
     private func groupMenu(_ group: [UUID], in windowState: BrowserWindowState) -> some View {
         let n = group.count
         let spaceID = tabs.spaceID(of: itemID) ?? windowState.spaceID
-        let unpinned = group.filter { if case .pinned = tabs.section(of: $0) { false } else { true } }
-        let allPinned = group.allSatisfy { if case .pinned = tabs.section(of: $0) { true } else { false } }
-        if allPinned {
+        // Bookmarks are the pinned tabs now, on both apps (owner, 2026-12-18).
+        let loose = group.filter { if case .tabs = tabs.section(of: $0) { true } else { false } }
+        let allBookmarked = group.allSatisfy { if case .bookmarks = tabs.section(of: $0) { true } else { false } }
+        if allBookmarked {
             Button {
                 windowState.multiSelection.clear()
                 tabs.unpin(group)
             } label: {
-                Label("Unpin \(n) Tabs", systemImage: "pin.slash")
+                Label("Remove \(n) from Bookmarks", systemImage: "bookmark.slash")
             }
-        } else if let spaceID, Self.allowsPinning {
+        } else if let spaceID, !windowState.isIncognito, !loose.isEmpty {
             Button {
                 windowState.multiSelection.clear()
-                tabs.pin(unpinned, to: .pinned(spaceID: spaceID))
+                #if os(macOS)
+                tabs.moveToBookmarks(loose, in: windowState)
+                #else
+                tabs.pin(loose, to: .bookmarks(spaceID: spaceID))
+                #endif
             } label: {
-                Label("Pin \(unpinned.count) Tabs", systemImage: "pin")
+                Label("Add \(loose.count) Tabs to Bookmarks", systemImage: "bookmark")
             }
         }
 
@@ -134,14 +139,42 @@ public struct TabContextMenu: View {
 
     @ViewBuilder
     private func placementSection(_ item: Item, section: Parent?) -> some View {
-        if case .tabs = section, let spaceID, Self.allowsPinning {
-            Button {
-                tabs.pin(itemID, to: .pinned(spaceID: spaceID))
-            } label: {
-                Label("Pin", systemImage: "pin")
+        // Bookmarks are the pinned tabs, on both apps (owner, 2026-12-18): a tab moves up into
+        // them with its page, and back down to the tabs the same way.
+        #if os(macOS)
+        // The Mac's bookmarks are behind the sidebar's button (owner, 2026-12-19): a copy of the
+        // link goes there and the tab stays, marked; the same item takes it back out.
+        if case .tabs = section, let windowState, !windowState.isIncognito, let url = tabs.currentURL(for: item) {
+            if tabs.isBookmarked(url, in: windowState) {
+                Button {
+                    tabs.toggleBookmark(url: url, title: tabs.title(for: item), in: windowState)
+                } label: {
+                    Label("Remove from Bookmarks", systemImage: "bookmark.slash")
+                }
+            } else {
+                Button {
+                    tabs.addBookmark(url: url, title: tabs.title(for: item), in: windowState)
+                } label: {
+                    Label("Add to Bookmarks", systemImage: "bookmark")
+                }
             }
         }
-
+        #else
+        if case .tabs = section, let spaceID, windowState?.isIncognito != true {
+            Button {
+                tabs.pin(itemID, to: .bookmarks(spaceID: spaceID))
+            } label: {
+                Label("Add to Bookmarks", systemImage: "bookmark")
+            }
+        }
+        #endif
+        if case .bookmarks = section {
+            Button {
+                tabs.unpin(itemID)
+            } label: {
+                Label("Move to Tabs", systemImage: "arrow.down.to.line")
+            }
+        }
         if case .pinned = section {
             Button {
                 tabs.unpin(itemID)
@@ -149,26 +182,12 @@ public struct TabContextMenu: View {
                 Label("Unpin", systemImage: "pin.slash")
             }
         }
-
         if case .favorites = section {
             Button {
                 tabs.unpin(itemID)
             } label: {
                 Label("Remove from Favorites", systemImage: "star.slash")
             }
-        }
-        // Neither app shows favorites (owner, 2026-12-13 on the Mac, 2026-12-15 on the phone),
-        // so neither adds one; any still synced can be taken out above.
-
-        // A bookmark of the page it shows; the tab stays where it is.
-        if let windowState, let url = tabs.currentURL(for: item) ?? item.url {
-            let marked = tabs.bookmark(for: url, in: windowState) != nil
-            Button {
-                tabs.addBookmark(url: url, title: tabs.title(for: item), in: windowState)
-            } label: {
-                Label(marked ? "Bookmarked" : "Add to Bookmarks", systemImage: marked ? "bookmark.fill" : "bookmark")
-            }
-            .disabled(marked)
         }
 
         // No folders among the tabs (owner, 2026-12-17): they are made and kept in the
@@ -201,7 +220,11 @@ public struct TabContextMenu: View {
                     }
                 }
             } label: {
+                #if os(macOS)
+                Label("Add to Bookmarks Folder", systemImage: "folder")
+                #else
                 Label("Move to Bookmarks Folder", systemImage: "folder")
+                #endif
             }
         }
     }
@@ -350,7 +373,8 @@ public struct TabContextMenu: View {
     private func closeSection(_ item: Item, section: Parent?) -> some View {
         Button(role: .destructive) {
             #if os(iOS)
-            tabs.closeEverywhereAsking(itemID)
+            // A bookmark keeps its row; a pinned tab goes everywhere, as asked on 2026-12-17.
+            if case .bookmarks = section { tabs.closeAsking(itemID) } else { tabs.closeEverywhereAsking(itemID) }
             #else
             tabs.closeAsking(itemID)
             #endif
@@ -369,6 +393,14 @@ public struct TabContextMenu: View {
             }
         }
         #endif
+        // Close Tab only ends a bookmark's page; this deletes the bookmark, on every device.
+        if case .bookmarks = section {
+            Button(role: .destructive) {
+                tabs.remove(itemID)
+            } label: {
+                Label("Delete Bookmark", systemImage: "trash")
+            }
+        }
 
         // Close others / below apply to the tabs section, where closing removes items. Each
         // closed tab takes its trail with it; this tab's own children stay.

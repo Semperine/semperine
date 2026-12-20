@@ -1145,12 +1145,14 @@ class BrowserManager: ObservableObject {
     func toggleBookmarkForCurrentPage() {
         guard let windowState = windowRegistry?.activeWindow, !windowState.isIncognito,
               let session = tabs.selectedSession(in: windowState) else { return }
+        // A copy of the link goes into the bookmarks; the tab stays, marked (owner, 2026-12-19).
         let had = tabs.bookmark(for: session.url, in: windowState) != nil
         tabs.toggleBookmark(url: session.url, title: session.title, in: windowState)
         showWindowToast(had ? "Bookmark removed" : "Bookmarked", in: windowState)
     }
 
-    /// Opens the new tab palette on the bookmarks (⌘B); again closes it. None in private windows.
+    /// Opens the bookmarks panel beside the sidebar (⌘B), as the top row's button does; again
+    /// closes it. None in private windows.
     func toggleBookmarks() {
         guard let windowState = windowRegistry?.activeWindow, !windowState.isIncognito else { return }
         windowState.isBookmarksVisible.toggle()

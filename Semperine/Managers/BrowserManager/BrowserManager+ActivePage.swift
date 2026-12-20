@@ -212,11 +212,13 @@ extension BrowserManager {
     func togglePinCurrentTab() {
         guard let window = windowRegistry?.activeWindow, window.window?.attachedSheet == nil,
               NSApp.keyWindow === window.window, let id = window.selectedItemID else { return }
-        // Pinned tabs sit above the line and sync (owner, 2026-12-15).
+        // ⌘D bookmarks the page, or takes it out, as ⇧⌘B (owner, 2026-12-19: bookmarks behind
+        // the top row's button, the tab staying among the tabs).
         switch tabs.section(of: id) {
         case .tabs:
-            if let spaceID = tabs.spaceID(of: id) ?? window.spaceID { tabs.pin(id, to: .pinned(spaceID: spaceID)) }
-        case .pinned:
+            guard !window.isIncognito else { return }
+            toggleBookmarkForCurrentPage()
+        case .pinned, .bookmarks:
             tabs.unpin(id)
         default:
             break

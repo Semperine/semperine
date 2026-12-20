@@ -78,8 +78,22 @@ extension TabsController {
         guard !ids.isEmpty else { return }
         let moving = Set(ids.flatMap { tree.subtree(of: $0) })
         if case .folder(let folderID) = parent, moving.contains(folderID) { return }
-        moveSelectionOff(moving)
-        for id in moving { endSession(id) }
+        // The Mac keeps its bookmarks behind the sidebar's bookmark button (owner, 2026-12-19:
+        // "the bookmarks on desktop are still not in the small icon"): a tab dragged in or added
+        // stays among the tabs, marked, and the bookmark is a copy of its link; anything else
+        // moved there (a pinned tab, a folder) ends its pages, since no row shows them. The
+        // phone's bookmarks are live rows in its list, so a tab moves there page and all.
+        #if os(macOS)
+        let copies = Set(ids.filter { id in
+            guard let item = tree.item(id), !item.isFolder, case .tabs = tree.section(of: id) else { return false }
+            return true
+        })
+        let ending = moving.subtracting(copies)
+        moveSelectionOff(ending)
+        for id in ending { endSession(id) }
+        #else
+        let copies: Set<UUID> = []
+        #endif
         let siblings = children(of: parent).map(\.id).filter { !moving.contains($0) }
         var after: UUID?
         if let anchor, let index = siblings.firstIndex(of: anchor) {
@@ -89,8 +103,18 @@ extension TabsController {
         }
         grouped {
             for id in ids {
-                move(id, to: parent, after: after)
-                after = id
+                if copies.contains(id), let item = tree.item(id), let url = currentURL(for: item) {
+                    guard bookmark(for: url, in: window) == nil, let owner = owner(ofItem: id) else { continue }
+                    let copy = UUID()
+                    let name = title(for: item)
+                    let anchor = after
+                    if perform(owner, "addBookmark", { try $0.createTab(id: copy, url: url, title: name, in: parent, after: anchor) }) != nil {
+                        after = copy
+                    }
+                } else {
+                    move(id, to: parent, after: after)
+                    after = id
+                }
             }
         }
     }
@@ -203,10 +227,55 @@ extension TabsController {
         }
     }
 
-    /// Opens a bookmark in a new tab.
+    /// Opens a bookmark in its own row, where it stays as pinned tabs did (owner, 2026-12-18:
+    /// "if you happen to go to a tab where it's already in your bookmarks it just opens it
+    /// there"), on both apps.
     public func openBookmark(_ itemID: UUID, in window: BrowserWindowState) {
-        guard let url = item(itemID)?.url else { return }
-        _ = open(url: url, in: window, placement: .newTab, title: item(itemID)?.displayTitle)
+        #if os(macOS)
+        // The Mac's sidebar shows no bookmarks: one opens as a tab among the tabs, marked as a
+        // bookmark, or goes to the tab already open on it.
+        guard let mark = item(itemID), let url = mark.url else { return }
+        if let open = openTab(on: url, in: window) {
+            select(open, in: window)
+        } else {
+            _ = open(url: url, in: window, placement: .newTab, title: mark.displayTitle)
+        }
+        #else
+        select(itemID, in: window)
+        #endif
+    }
+
+    /// A tab among the window's tabs whose page is `url`, as bookmarks compare addresses.
+    public func openTab(on url: URL, in window: BrowserWindowState) -> UUID? {
+        guard let spaceID = window.spaceID else { return nil }
+        let key = Self.bookmarkKey(url)
+        return rows(space: spaceID).first { row in
+            guard row.section == .tabs, !row.item.isFolder, let page = currentURL(for: row.item) else { return false }
+            return Self.bookmarkKey(page) == key
+        }?.item.id
+    }
+
+    /// Whether `url` is one of the window's bookmarks.
+    public func isBookmarked(_ url: URL?, in window: BrowserWindowState) -> Bool {
+        guard let url else { return false }
+        return bookmark(for: url, in: window) != nil
+    }
+
+    /// Moves every pinned tab into the top of its space's bookmarks, in order, pages and all
+    /// (owner, 2026-12-18: bookmarks replace pinned tabs, on the Mac and then the phone). Run at
+    /// launch; with nothing pinned it does nothing.
+    public func foldPinnedIntoBookmarks() {
+        for space in tree.orderedSpaces {
+            let pinned = children(of: .pinned(spaceID: space.id)).filter { $0.live == nil }
+            guard !pinned.isEmpty else { continue }
+            var after: UUID?
+            grouped {
+                for item in pinned {
+                    move(item.id, to: .bookmarks(spaceID: space.id), after: after)
+                    after = item.id
+                }
+            }
+        }
     }
 
     /// Whether an item is in the bookmarks rather than the sidebar.
