@@ -57,14 +57,14 @@ const leftOut = [
 
 // What Arc's sidebar becomes, as the Mac's import does it.
 const arcMap = [
-  { from: 'Favorites', to: 'Pinned tabs', note: 'Synced to your iPhone' },
-  { from: 'Spaces', to: 'Bookmark folders', note: 'Each in its space’s colour' },
+  { from: 'Favorites and pinned tabs', to: 'Bookmarks', note: 'Folders and all, synced to your iPhone' },
+  { from: 'More than one space', to: 'Bookmark folders', note: 'Each in its space’s colour' },
   { from: 'Today tabs', to: 'Tabs', note: 'Right where you left them' },
 ];
 
 // The good parts of other browsers, named plainly.
 const kept = [
-  { icon: icon.sidebar, title: 'From Arc', text: 'Tabs down the side, pinned tabs above the line, and a command bar in the middle of the screen.' },
+  { icon: icon.sidebar, title: 'From Arc', text: 'Tabs down the side, bookmarks a click away, and a command bar in the middle of the screen.' },
   { icon: icon.compass, title: 'From Safari', text: 'Apple’s own engine, light on battery, with your passwords on iPhone.' },
   { icon: icon.shield, title: 'From the privacy browsers', text: 'Ads and trackers blocked, tracking tags cut from links, and Global Privacy Control.' },
 ];
@@ -74,7 +74,7 @@ const keys = [
   { key: 'T', name: 'New tab' },
   { key: 'L', name: 'Address' },
   { key: 'B', name: 'Bookmarks' },
-  { key: 'D', name: 'Pin tab' },
+  { key: 'D', name: 'Bookmark' },
   { key: '/', name: 'Every shortcut' },
 ];
 
@@ -93,7 +93,7 @@ const faq = [
   },
   {
     q: 'What syncs between my Mac and iPhone?',
-    a: 'Pinned tabs and your bookmarks, with their folders and colours, through your own private iCloud. Everyday tabs stay on the device you opened them on.',
+    a: 'Your bookmarks, with their folders and colours, through your own private iCloud. Everyday tabs stay on the device you opened them on.',
   },
   {
     q: 'Does it translate into my language?',
@@ -101,7 +101,7 @@ const faq = [
   },
   {
     q: 'Can I bring my tabs from Arc?',
-    a: 'Yes, on Mac: Import from Arc is in the Semperine menu, and in setup. Your favorites become pinned tabs and your spaces become bookmark folders. Passwords stay with Apple’s Passwords or wherever you keep them.',
+    a: 'Yes, on Mac: Import from Arc is in the Semperine menu, and in setup. Your favorites and pinned tabs become bookmarks, folders and all, and with several spaces each becomes a bookmark folder. Passwords stay with Apple’s Passwords or wherever you keep them.',
   },
   {
     q: 'Does it run Chrome extensions?',
@@ -121,7 +121,7 @@ const privacy = [
 const yours = [
   { icon: icon.person, title: 'Nothing collected', text: 'No account and no analytics. What you browse never reaches us.' },
   { icon: icon.globe, title: 'Translated on your device', text: 'Pages in another language are translated as they load, on your Mac or iPhone.' },
-  { icon: icon.cloud, title: 'Synced through your iCloud', text: 'Pinned tabs, folders and bookmarks follow you, in your own private iCloud.' },
+  { icon: icon.cloud, title: 'Synced through your iCloud', text: 'Your bookmarks and their folders follow you, in your own private iCloud.' },
   { icon: icon.clock, title: 'Cleared when you leave', text: 'On iPhone, website data can clear itself whenever you leave the app.' },
 ];
 
@@ -181,7 +181,7 @@ const apple = [
     <div class="section-head">
       <p class="eyebrow">Leaving Arc</p>
       <h2 id="arc-title">Arc is closing.<br />Bring your sidebar.</h2>
-      <p>One step on the Mac brings your Arc sidebar over, in Semperine’s shape. Then the same tabs are on your iPhone.</p>
+      <p>One step on the Mac brings your Arc sidebar over, in Semperine’s shape. Then the same bookmarks are on your iPhone.</p>
     </div>
     <figure class="arc-map" aria-label="What Arc's sidebar becomes in Semperine">
       {

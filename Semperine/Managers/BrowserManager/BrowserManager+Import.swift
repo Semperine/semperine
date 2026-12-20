@@ -12,10 +12,10 @@ import SwiftUI
 
 extension BrowserManager {
     /// Arc's sidebar in Semperine's shape (owner, 2026-12-18: Arc closes on 2026-12-22): one
-    /// space, so nothing lands out of sight. Arc's favorites become pinned tabs, the synced top of
-    /// the sidebar. With one Arc space, its pinned tabs are pinned too and its pinned folders go
-    /// to the bookmarks; with several, each space becomes a bookmarks folder in the space's colour
-    /// holding its pinned tabs and folders. Today tabs come in as tabs. Extensions and the last 30
+    /// space, so nothing lands out of sight. Arc's favorites and, with one Arc space, its pinned
+    /// tabs and folders go to the top of the bookmarks in Arc's order (bookmarks replace pinned
+    /// tabs); with several spaces, each becomes a bookmarks folder in the space's colour holding
+    /// its pinned tabs and folders. Today tabs come in as tabs. Extensions and the last 30
     /// days of archived tabs come over as before. Returns what came in as a sentence, or nil when
     /// nothing did.
     @discardableResult
@@ -53,7 +53,10 @@ extension BrowserManager {
         for space in result.spaces {
             importArc(space.unpinned, into: .tabs(spaceID: spaceID), window: window, tabs: &tabCount, folders: &folderCount)
         }
-        // Tabs keep no folders: the ones that came in with pinned or Today tabs go to the bookmarks.
+        // Bookmarks replace pinned tabs: Arc's favorites and pinned tabs go to the top of the
+        // bookmarks now, in Arc's order, rather than showing above the line until the next launch.
+        tabs.foldPinnedIntoBookmarks()
+        // Tabs keep no folders: the ones that came in with Today tabs go to the bookmarks.
         tabs.foldFoldersIntoBookmarks()
         tabs.setAllFolders(open: false, space: spaceID)
         for folder in tabs.bookmarkFolders(in: window) { tabs.setFolder(folder.item.id, open: false) }
